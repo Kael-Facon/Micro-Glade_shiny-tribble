@@ -1,30 +1,32 @@
 Microglade:
 
-Procedural generation
-Nice colors
-Nice post processing
-Interactive
+A "Tiny Glade" like game in Typescript with homemade engine build in WebGPU.
 
-Fully generic for parameters
+# Goal
 
-Finished:
-- Camera control
+The goal is for the project to include :
+- Procedural generation
+- Nice colors
+- Nice post processing
+- Interactivity
 
-Tasks:
-- Instancing?
-- Placing cube / Decor
-- Base Terrain?
-- Auto-Instancing Same objects (might need to bench mark for perfs)
-- Deferred Rendering (Position, Normal ?)
-- Build wall with multiple sub-brick (cube)
-- Draw Indexed Data (better)
+# Tasks
 
+### General
+- [x] Camera control
+- [] Placing cube / Decor
 
-Post-processing:
-- Multi layer voronoï
-- Anti-aliasing
-- Resize UV to adjust texture that are not squares
+### Rendering
+- [x] Instancing
+- [] Base Terrain
+- [] Deferred Rendering (Position, Normal)
+- [x] Build wall with multiple sub-brick (cube)
+- [] Draw Indexed Data
+- [] Lights
 
-
-Compute:
-- Create Geometry
+### Post-processing:
+- [] Multi layer voronoï
+- [] Anti-aliasing
+- [] Resize UV to adjust texture that are not squares
+- [] Chromatic abberation
+- [] Post proccessing stack
