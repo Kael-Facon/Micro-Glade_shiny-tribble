@@ -17,6 +17,22 @@ export class Point {
         this.z = z;
     }
 
+    equal(p: Point): boolean {
+        return (
+            this.x == p.x &&
+            this.y == p.y &&
+            this.z == p.z
+        );
+    }
+
+    isNaN(): boolean {
+        return (
+            isNaN(this.x) ||
+            isNaN(this.y) || 
+            isNaN(this.z)
+        );
+    }
+
     add(p: Point)
     {
         this.x += p.x;
@@ -139,6 +155,14 @@ export class PointOps {
         }
 
         return VectorOps.normalized(VectorOps.cross(v1, up));
+    }
+
+    static lerp(p1: Point, p2: Point, t: number): Point {
+        return new Point(
+            p1.x + (p2.x - p1.x) * t,
+            p1.y + (p2.y - p1.y) * t,
+            p1.z + (p2.z - p1.z) * t,
+        );
     }
 }
 

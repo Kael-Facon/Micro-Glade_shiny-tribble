@@ -135,7 +135,7 @@ export class sceneRenderer {
           {
             view: target.createView(),
             clearValue: [0.5, 0.5, 0.5, 1.0],
-            loadOp: "clear",
+            loadOp: "load", // Load to take RayMarching Result
             storeOp: "store",
           },
         ],
@@ -178,7 +178,6 @@ export class sceneRenderer {
         }
         if (this.scene.brickWall.changed || !this.scene.brickWall.instanceBuffer) {
           const views = this.scene.brickWall.getModelView();
-          console.log(views);
 
           if (this.scene.brickWall.instanceBuffer) {
             this.scene.brickWall.instanceBuffer.destroy();

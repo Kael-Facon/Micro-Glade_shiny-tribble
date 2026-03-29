@@ -9,11 +9,16 @@ export default interface Input {
     readonly up: boolean;
     readonly down: boolean;
     readonly addCube: boolean;
+    readonly incCurvature: boolean;
+    readonly decCurvature: boolean;
   };
   // Analog input (e.g mouse, touchscreen)
   readonly analog: {
     readonly x: number;
     readonly y: number;
+    readonly cx: number;
+    readonly cy: number;
+    readonly clicked: boolean;
     readonly zoom: number;
     readonly touching: boolean;
   };
@@ -35,10 +40,15 @@ export function createInputHandler(
     up: false,
     down: false,
     addCube: false,
+    incCurvature: false,
+    decCurvature: false,
   };
   const analog = {
     x: 0,
     y: 0,
+    cx: 0,
+    cy: 0,
+    clicked: false,
     zoom: 0,
   };
   let mouseDown = false;
@@ -75,6 +85,16 @@ export function createInputHandler(
         e.preventDefault();
         e.stopPropagation();
         break;
+      case 'KeyF':
+        digital.incCurvature = value;
+        e.preventDefault();
+        e.stopPropagation();
+        break;
+      case 'KeyG':
+        digital.decCurvature = value;
+        e.preventDefault();
+        e.stopPropagation();
+        break;
       case 'ShiftLeft':
       case 'ControlLeft':
         digital.down = value;
@@ -88,19 +108,28 @@ export function createInputHandler(
   window.addEventListener('keyup', (e) => setDigital(e, false));
 
   canvas.style.touchAction = 'pinch-zoom';
+
   canvas.addEventListener('pointerdown', () => {
     mouseDown = true;
+    analog.clicked = true;
   });
   canvas.addEventListener('pointerup', () => {
     mouseDown = false;
   });
+
   canvas.addEventListener('pointermove', (e) => {
     mouseDown = e.pointerType == 'mouse' ? (e.buttons & 1) !== 0 : true;
+    analog.cx = e.x;
+    analog.cy = e.y;
+
     if (mouseDown) {
       analog.x += e.movementX;
       analog.y += e.movementY;
     }
+
+    analog.clicked = false;
   });
+
   canvas.addEventListener(
     'wheel',
     (e) => {
@@ -122,6 +151,9 @@ export function createInputHandler(
       analog: {
         x: analog.x,
         y: analog.y,
+        cx: analog.cx,
+        cy: analog.cy,
+        clicked: analog.clicked,
         zoom: analog.zoom,
         touching: mouseDown,
       },
