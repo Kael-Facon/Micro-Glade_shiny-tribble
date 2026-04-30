@@ -12,6 +12,7 @@ import type { Scene } from '../../scene/scene';
 import type { Object } from '../../scene/object';
 
 import shader from "../../shaders/instanced_cube.wgsl";
+import type GBuffer from '../buffers/G-Buffer';
 
 function createVertexBuffer(device: GPUDevice, vertexArray: Float32Array<ArrayBuffer>) {
   const verticesBuffer = device.createBuffer({
@@ -29,17 +30,17 @@ function createVertexBuffer(device: GPUDevice, vertexArray: Float32Array<ArrayBu
 export class sceneRenderer {
     device: GPUDevice;
     pipeline: GPURenderPipeline;
-    depthTexture: GPUTexture;
     uniformBuffer: GPUBuffer;
     uniformBindGroup: GPUBindGroup;
-
+    // depthTexture: GPUTexture;
+    
     objects: [GPUBuffer, number][];
     scene: Scene;
 
     constructor(
       device: GPUDevice,
-      context: GPUCanvasContext,
       scene: Scene,
+      gbuffer: GBuffer,
     )
     {
       this.device = device;
@@ -90,27 +91,24 @@ export class sceneRenderer {
           },
 
           fragment: {
-          module: module,
-          entryPoint: "fs_main",
-          targets: [{ format: 'rgba8unorm' }],
+            module: module,
+            entryPoint: "fs_main",
+            targets: [
+              { format: gbuffer.targets[0].format },
+              { format: gbuffer.targets[1].format },
+            ],
           },
 
           primitive: {
-          topology: "triangle-list",
-          cullMode: "back",
+            topology: "triangle-list",
+            cullMode: "back",
           },
 
           depthStencil: {
-          depthWriteEnabled: true,
-          depthCompare: "less",
-          format: "depth24plus",
+            depthWriteEnabled: true,
+            depthCompare: "less",
+            format: "depth24plus",
           },
-      });
-
-      this.depthTexture = device.createTexture({
-          size: [context.canvas.width, context.canvas.height],
-          format: "depth24plus",
-          usage: GPUTextureUsage.RENDER_ATTACHMENT,
       });
 
       // Uniforms
@@ -126,32 +124,29 @@ export class sceneRenderer {
       });
     }
 
-    addPass(commandEncoder: GPUCommandEncoder, target: GPUTexture) {
-      // Create Descriptors
-      //// Render Pass
-      const renderPassDescriptor: GPURenderPassDescriptor = {
-        label: "Render Pass",
-        colorAttachments: [
-          {
-            view: target.createView(),
-            clearValue: [0.5, 0.5, 0.5, 1.0],
-            loadOp: "load", // Load to take RayMarching Result
-            storeOp: "store",
-          },
-        ],
-        depthStencilAttachment: {
-          view: this.depthTexture.createView(),
+    addPass(
+      commandEncoder: GPUCommandEncoder,
+      gbuffer: GBuffer,
+      depthTexture: GPUTexture,
+    ) {
 
+      const renderPassDescriptor: GPURenderPassDescriptor = {
+        label: "Scene Raster Pass",
+
+        colorAttachments: gbuffer.getColorAttachments(),
+
+        depthStencilAttachment: {
+          view: depthTexture.createView(),
           depthClearValue: 1.0,
           depthLoadOp: "clear",
           depthStoreOp: "store",
         },
       };
 
-      //// Base Render Pass
-      const RenderPassEncoder = commandEncoder.beginRenderPass(renderPassDescriptor);
-      RenderPassEncoder.setPipeline(this.pipeline);
-      RenderPassEncoder.setBindGroup(0, this.uniformBindGroup);
+      //// Scene Raster Pass
+      const pass = commandEncoder.beginRenderPass(renderPassDescriptor);
+      pass.setPipeline(this.pipeline);
+      pass.setBindGroup(0, this.uniformBindGroup);
 
       if (this.scene.changed) {
         const sceneObject = this.scene.getGeometry();
@@ -172,6 +167,7 @@ export class sceneRenderer {
       */
 
       // Draw call for instancing
+      /// TODO Need Refactoring to just call Scene.GetVertexBuffer Here 
       if (this.scene.brickWall) {
         if (!this.scene.brickWall.vertexBuffer) {
           this.scene.brickWall.vertexBuffer = createVertexBuffer(this.device, this.scene.brickWall.geometry)
@@ -187,13 +183,13 @@ export class sceneRenderer {
           this.scene.brickWall.changed = false;
         }
 
-        RenderPassEncoder.setVertexBuffer(0, this.scene.brickWall.vertexBuffer);
-        RenderPassEncoder.setVertexBuffer(1, this.scene.brickWall.instanceBuffer);
-        RenderPassEncoder.draw(this.scene.brickWall.vertexCount, this.scene.brickWall.displacement.length, 0, 0);
+        pass.setVertexBuffer(0, this.scene.brickWall.vertexBuffer);
+        pass.setVertexBuffer(1, this.scene.brickWall.instanceBuffer);
+        pass.draw(this.scene.brickWall.vertexCount, this.scene.brickWall.displacement.length, 0, 0);
         
         // RenderPassEncoder.drawIndexed(); // Better just need to upadte model
       }
 
-      RenderPassEncoder.end();
+      pass.end();
     }
 }

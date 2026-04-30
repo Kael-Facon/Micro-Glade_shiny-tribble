@@ -18,11 +18,12 @@ The goal is for the project to include :
 
 ### Rendering
 - [x] Instancing
-- [ ] Base Terrain
-- [ ] Deferred Rendering (Position, Normal)
+- [x] Base Terrain
+- [x] Deferred Rendering (Position, Normal)
 - [x] Build wall with multiple sub-brick (cube)
 - [ ] Draw Indexed Data
 - [ ] Lights
+- [ ] Texturing (Maybe Triplanar)
 
 ### Post-processing:
 - [ ] Multi layer voronoï
@@ -30,3 +31,7 @@ The goal is for the project to include :
 - [ ] Resize UV to adjust texture that are not squares
 - [ ] Chromatic abberation
 - [ ] Post proccessing stack
+
+### Utils
+- [ ] Debug View with deffered
+- [ ] Refactoring Inputs handling

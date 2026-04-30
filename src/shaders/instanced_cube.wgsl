@@ -35,28 +35,40 @@ fn vs_main(
     );
 
   var output : VertexOutput;
-  output.Position = uniforms.modelViewProjectionMatrix * 
-                    model_matrix *
-                    vec4f(vertex.position, 1.);
+  let pos = uniforms.modelViewProjectionMatrix * 
+            model_matrix *
+            vec4f(vertex.position, 1.);
+  output.Position = pos;
 
-  output.fragNormal = vec4f(vertex.normal, 1.);
-  output.fragPosition = 0.5 * (vec4f(vertex.position, 1.) + vec4(1.0, 1.0, 1.0, 1.0));
+  output.fragNormal = (vec4f((model_matrix * vec4f(vertex.normal, 1.)).xyz, 1.));
+  output.fragPosition = 0.5 * (vec4f((model_matrix * vec4f(vertex.position, 1.)).xyz, 1.) + vec4(1.0, 1.0, 1.0, 1.0));
   return output;
 }
+
+
+struct FragOut {
+  @location(0) g0: vec4<f32>,
+  @location(1) g1: vec4<f32>,
+  // @builtin(frag_depth) depth: f32,
+};
+
 
 @fragment
 fn fs_main(
   @location(0) fragNormal: vec4f,
-  @location(1) fragPosition: vec4f
-) -> @location(0) vec4f {
-  let light_direction = vec3f(0.3, 0.6, 0.1); // Should be normalized
-  let coef = max(0., dot(light_direction, fragNormal.xyz));
-  
+  @location(1) fragPosition: vec4f,
+) -> FragOut {
+  var output: FragOut;
+
   var color = vec3f(
     sin(fragPosition.x * 3.14) / 2. + .5,
     sin(fragPosition.y * 3.14) / 2. + .5,
     sin(fragPosition.z * 3.14) / 2. + .5,
   );
-  // color = vec3f(0.75);
-  return vec4(color * coef, 1.);
+
+  output.g0 = vec4(color, 1.);
+  output.g1 = fragNormal;
+  // output.depth = 0.001; //sin(fragPosition.x) * 0.5 + 1.;
+
+  return output;
 }

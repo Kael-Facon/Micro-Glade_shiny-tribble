@@ -1,15 +1,16 @@
 import rayMarcherShader from "../../shaders/rayMarcher.wgsl";
-// import { PostProcessState } from "../../state/postProcessState";
 
 export class RayMarchingRenderer {
     pipeline: GPURenderPipeline;
     uniformBuffer: GPUBuffer;
     uniformBindGroup: GPUBindGroup;
     // textureBindGroup: GPUBindGroup;
-    renderTarget: GPUTexture;
+    // renderTarget: GPUTexture;
+    depthTexture: GPUTexture;
 
     constructor(device: GPUDevice,
                 context: GPUCanvasContext,
+                depthTexture: GPUTexture,
                 // format: GPUTextureFormat,
                 // state: PostProcessState,
             )
@@ -21,37 +22,59 @@ export class RayMarchingRenderer {
         });
 
         // Target
+        /*
         this.renderTarget = device.createTexture({
             size: [context.canvas.width, context.canvas.height],
             format: 'rgba8unorm',
             usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
         });
+        */
 
-        // Pipeline
-        this.pipeline = device.createRenderPipeline({
-            label: 'Ray-Marching',
-            layout: "auto",//device.createPipelineLayout({bindGroupLayouts: [bindGroupLayout]}),
-            vertex: {
-                module: module,
-                entryPoint: "vs",
-                },
-            fragment: {
-                module: module,
-                entryPoint: "fs_main",
-                targets: [{ format: "rgba8unorm" }],
-            },
-        });
+        this.depthTexture = depthTexture;
 
         // Uniforms
-        const uniformBufferSize = 4 * 4 * 4 * 2 + 4 * 4; // 4x4 matrix
+        const uniformBufferSize = 4 * 4 * 4 * 3 + 4 * 4; // 4x4 matrix
         this.uniformBuffer = device.createBuffer({
             size: uniformBufferSize,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         });
 
+        // Bind groups Layout
+        const bindGroupLayout = device.createBindGroupLayout({
+            entries: [
+                { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth", viewDimension: "2d", multisampled: false } },
+                { binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+            ]
+        });
+
         this.uniformBindGroup = device.createBindGroup({
-            layout: this.pipeline.getBindGroupLayout(0),
-            entries: [{ binding: 0, resource: this.uniformBuffer }],
+            layout: bindGroupLayout,
+            entries: [
+                { binding: 0, resource: this.depthTexture },
+                { binding: 1, resource: { buffer: this.uniformBuffer } },
+            ],
+        });
+
+        // Pipeline
+        this.pipeline = device.createRenderPipeline({
+            label: 'Ray-Marching',
+            layout: device.createPipelineLayout({bindGroupLayouts: [bindGroupLayout]}),
+            vertex: {
+                module: module,
+                entryPoint: "vs",
+                },
+
+            fragment: {
+                module: module,
+                entryPoint: "fs_main",
+                targets: [{ format: "rgba8unorm" }],
+            },
+            
+            depthStencil: {
+                depthWriteEnabled: false,
+                depthCompare: "less",
+                format: "depth24plus",
+            },
         });
     }
 
@@ -61,11 +84,19 @@ export class RayMarchingRenderer {
         label: 'Ray-Marching render pass',
         colorAttachments: [
             {
-            view: target.createView(), 
-            loadOp: 'clear',
+            view: target.createView(),
+            clearValue: [0.5, 0.5, 0.5, 1.0],
+            loadOp: 'clear', // Load Scene Render result
             storeOp: 'store'
             },
         ],
+        
+        depthStencilAttachment: {
+            view: this.depthTexture.createView(),
+
+            depthClearValue: 1.0,
+            depthReadOnly: true,
+            },
         };
 
         //// Post Process Pass

@@ -1,0 +1,96 @@
+import ppShader from "../../shaders/pp.wgsl";
+import { PostProcessState } from "../../state/postProcessState";
+
+export class PostProcessPass {
+    pipeline: GPURenderPipeline;
+    uniformBuffer: GPUBuffer;
+    uniformBindGroup: GPUBindGroup;
+
+    // renderTarget: GPUTexture;
+
+    constructor(
+        device: GPUDevice,
+        state: PostProcessState,
+        textureRead: GPUTexture,
+        contextFormat: GPUTextureFormat,
+        // gbuffer: GBuffer,
+        // depth: DepthBuffer,
+        // context: GPUCanvasContext,
+    ) {
+        // Shader
+        const module = device.createShaderModule({
+            label: 'PP cube shader',
+            code: ppShader,
+        });
+
+        // Sampler
+        const PPSampler = device.createSampler({
+            minFilter: 'linear',
+            magFilter: 'linear',
+        });
+        
+        // Uniforms
+        this.uniformBuffer = device.createBuffer({
+            label: "Post-Process uniform values",
+            size: state.uniformBuffer.byteLength,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
+
+        const bindGroupLayout = device.createBindGroupLayout({
+            entries: [
+                { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+                { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+                { binding: 2, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+            ]
+        });
+
+        this.uniformBindGroup = device.createBindGroup({
+            layout: bindGroupLayout,
+            entries: [
+                { binding: 0, resource: textureRead },
+                { binding: 1, resource: PPSampler },
+                { binding: 2, resource: { buffer: this.uniformBuffer } },
+            ],
+        });
+
+        // Pipeline
+        this.pipeline = device.createRenderPipeline({
+            label: 'Post-Process',
+            layout: device.createPipelineLayout({bindGroupLayouts: [bindGroupLayout]}),
+            vertex: {
+                module: module,
+                entryPoint: "vs",
+                },
+            fragment: {
+                module: module,
+                entryPoint: "fs2d",
+                targets: [{ format: contextFormat }],
+            },
+        });
+    }
+
+    addPass(
+        commandEncoder: GPUCommandEncoder,
+        target: GPUTexture
+    ) {
+        // Create Post-Process Pass Descriptor
+        const PPpassDescriptor: GPURenderPassDescriptor = {
+        label: 'Post-process render pass',
+        colorAttachments: [
+            {
+            view: target.createView(), 
+            loadOp: 'clear',
+            storeOp: 'store'
+            },
+        ],
+        };
+
+        //// Post Process Pass
+        const PPpassEncoder = commandEncoder.beginRenderPass(PPpassDescriptor);
+        PPpassEncoder.setPipeline(this.pipeline);
+        PPpassEncoder.setBindGroup(0, this.uniformBindGroup);
+        PPpassEncoder.draw(3);
+
+        PPpassEncoder.end();
+    }
+}

@@ -200,6 +200,7 @@ export class WASDCamera extends CameraBase implements Camera {
 
     // Invert the camera matrix to build the view matrix
     this.view = mat4.invert(this.matrix);
+    // console.log(this.view);
     return this.view;
   }
 

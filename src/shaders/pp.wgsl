@@ -24,6 +24,7 @@ struct VSOutput {
 //#region Fragment
 @group(0) @binding(0) var postTexture2d: texture_2d<f32>;
 @group(0) @binding(1) var postSampler: sampler;
+
 struct Uniforms {
     opacity: f32,
     grid_size: f32,
