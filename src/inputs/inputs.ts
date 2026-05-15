@@ -11,6 +11,7 @@ export default interface Input {
     readonly addCube: boolean;
     readonly incCurvature: boolean;
     readonly decCurvature: boolean;
+    readonly changeDisplay: boolean;
   };
   // Analog input (e.g mouse, touchscreen)
   readonly analog: {
@@ -42,6 +43,7 @@ export function createInputHandler(
     addCube: false,
     incCurvature: false,
     decCurvature: false,
+    changeDisplay: false,
   };
   const analog = {
     x: 0,
@@ -92,6 +94,11 @@ export function createInputHandler(
         break;
       case 'KeyG':
         digital.decCurvature = value;
+        e.preventDefault();
+        e.stopPropagation();
+        break;
+      case 'KeyR':
+        digital.changeDisplay = value;
         e.preventDefault();
         e.stopPropagation();
         break;
@@ -162,6 +169,9 @@ export function createInputHandler(
     analog.x = 0;
     analog.y = 0;
     analog.zoom = 0;
+
+    // Clear Digital value that needs to
+    digital.changeDisplay = false;
     return out;
   };
 }

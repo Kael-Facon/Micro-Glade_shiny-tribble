@@ -1,9 +1,9 @@
 import rayMarcherShader from "../../shaders/rayMarcher.wgsl";
 import type GBuffer from "../buffers/G-Buffer";
-// import RenderPass from "./RenderPass";
+import RenderPass from "./RenderPass";
 
-export class SceneRayMarcherPass {// extends RenderPass {
-    pipeline: GPURenderPipeline;
+export class SceneRayMarcherPass extends RenderPass {
+    // pipeline: GPURenderPipeline;
     uniformBuffer: GPUBuffer;
     bindGroup: GPUBindGroup;
 
@@ -27,7 +27,7 @@ export class SceneRayMarcherPass {// extends RenderPass {
         });
 
         // Pipeline
-        this.pipeline = device.createRenderPipeline({
+        const pipeline = device.createRenderPipeline({
             label: 'Ray-Marching',
             layout: device.createPipelineLayout({bindGroupLayouts: [bindGroupLayout]}),
             vertex: {
@@ -45,12 +45,13 @@ export class SceneRayMarcherPass {// extends RenderPass {
             },
             
             depthStencil: {
-                // depthWriteEnabled: false,
                 depthWriteEnabled: true,
                 depthCompare: "less",
                 format: "depth24plus",
             },
         });
+
+        super(device, pipeline);
 
         // Uniforms
         const matrixSize = 4 * 4 * 4 ;//(16 floats)
@@ -76,24 +77,20 @@ export class SceneRayMarcherPass {// extends RenderPass {
       depthWrite: GPUTexture,
     ) {
 
-        const renderPassDescriptor: GPURenderPassDescriptor = {
+        const passDescriptor: GPURenderPassDescriptor = {
             label: "Scene RayMarcher Pass",
             
             colorAttachments: gbuffer.getColorAttachments("load"),
 
             depthStencilAttachment: {
                 view: depthWrite.createView(),
-                // depthReadOnly: true,
-                depthClearValue: 1.0,
-                depthLoadOp: "clear",
+                depthLoadOp: "load",
                 depthStoreOp: "store",
             },
         };
 
         //// Post Process Pass
-        // const pass = this.begin(commandEncoder, renderPassDescriptor);
-        const pass = commandEncoder.beginRenderPass(renderPassDescriptor);
-        pass.setPipeline(this.pipeline);
+        const pass = this.begin(commandEncoder, passDescriptor);
         pass.setBindGroup(0, this.bindGroup);
         pass.draw(3);
 

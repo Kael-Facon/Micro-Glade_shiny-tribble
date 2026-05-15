@@ -14,14 +14,18 @@ class DepthBuffer {
 			size: [width, height],
 			format: "depth24plus",
 			usage:
-				GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+				GPUTextureUsage.RENDER_ATTACHMENT | 
+				GPUTextureUsage.TEXTURE_BINDING |
+				GPUTextureUsage.COPY_SRC,
 		});
 
 		this.depthB = device.createTexture({
 		size: [width, height],
 		format: "depth24plus",
 		usage:
-			GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+			GPUTextureUsage.RENDER_ATTACHMENT | 
+			GPUTextureUsage.TEXTURE_BINDING |
+			GPUTextureUsage.COPY_DST,
 		});
 
 		this.viewA = this.depthA.createView();

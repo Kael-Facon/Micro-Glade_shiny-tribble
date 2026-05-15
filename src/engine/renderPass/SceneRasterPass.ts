@@ -13,6 +13,7 @@ import type { Object } from '../../scene/object';
 
 import shader from "../../shaders/instanced_cube.wgsl";
 import type GBuffer from '../buffers/G-Buffer';
+import RenderPass from './RenderPass';
 
 function createVertexBuffer(device: GPUDevice, vertexArray: Float32Array<ArrayBuffer>) {
   const verticesBuffer = device.createBuffer({
@@ -27,9 +28,7 @@ function createVertexBuffer(device: GPUDevice, vertexArray: Float32Array<ArrayBu
   return verticesBuffer;
 }
 
-export class SceneRasterPass {//extends RenderPass {
-    device: GPUDevice;
-    pipeline: GPURenderPipeline;
+export class SceneRasterPass extends RenderPass {
     uniformBuffer: GPUBuffer;
     uniformBindGroup: GPUBindGroup;
 
@@ -40,8 +39,81 @@ export class SceneRasterPass {//extends RenderPass {
       device: GPUDevice,
       scene: Scene,
       gbuffer: GBuffer,
-    ) {
-        this.device = device;
+    ) {      
+				// Shader
+      	const module = device.createShaderModule({
+          label: 'Scene Raster Shader Module',
+          code: shader,
+      	});
+
+        // Pipeline
+        const pipeline = device.createRenderPipeline({
+            label: "Scene Raster pipeline (instancing)",
+            layout: "auto",
+
+            vertex: {
+            module: module,
+            entryPoint: "vs_main",
+            buffers: [
+                {
+                arrayStride: vertexSize,
+                attributes: [
+                  // position
+                  { shaderLocation: 0, offset: vertexPositionOffset, format: "float32x3", },
+                  // normal
+                  { shaderLocation: 1, offset: vertexNormalOffset, format: "float32x3", },
+                ],
+                },
+                {
+                arrayStride: instanceMatrixSize,
+                stepMode: "instance",
+                attributes: [
+                  // Instance Matrix
+                  { shaderLocation: 2, offset: instanceMatrixOffset0, format: "float32x4", },
+                  { shaderLocation: 3, offset: instanceMatrixOffset1, format: "float32x4", },
+                  { shaderLocation: 4, offset: instanceMatrixOffset2, format: "float32x4", },
+                  { shaderLocation: 5, offset: instanceMatrixOffset3, format: "float32x4", },
+                ],
+                }
+            ],
+            },
+
+            fragment: {
+              module: module,
+              entryPoint: "fs_main",
+              targets: [
+                { format: gbuffer.targets[0].format },
+                { format: gbuffer.targets[1].format },
+              ],
+            },
+
+            primitive: {
+              topology: "triangle-list",
+              cullMode: "back",
+            },
+
+            depthStencil: {
+              depthWriteEnabled: true,
+              depthCompare: "less",
+              format: "depth24plus",
+            },
+        });
+
+        super(device, pipeline);
+
+        // Uniforms
+        const uniformBufferSize = 4 * 4 * 4; // 4x4 matrix
+        this.uniformBuffer = device.createBuffer({
+          size: uniformBufferSize,
+          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
+        
+        this.uniformBindGroup = device.createBindGroup({
+          layout: pipeline.getBindGroupLayout(0),
+          entries: [{ binding: 0, resource: this.uniformBuffer }],
+        });
+
+        // Scene
         this.scene = scene;
         const sceneObject = this.scene.getGeometry();
 
@@ -49,77 +121,7 @@ export class SceneRasterPass {//extends RenderPass {
 					(obj: Object) => { 
 						return [createVertexBuffer(device, obj.geometry), obj.vertexCount];
         });
-      
-				// Shader
-      	const module = device.createShaderModule({
-          label: 'Scene Raster Shader Module',
-          code: shader,
-      	});
 
-      // Pipeline
-      this.pipeline = device.createRenderPipeline({
-          label: "Scene Raster pipeline (instancing)",
-          layout: "auto",
-
-          vertex: {
-          module: module,
-          entryPoint: "vs_main",
-          buffers: [
-              {
-              arrayStride: vertexSize,
-              attributes: [
-                // position
-                { shaderLocation: 0, offset: vertexPositionOffset, format: "float32x3", },
-                // normal
-                { shaderLocation: 1, offset: vertexNormalOffset, format: "float32x3", },
-              ],
-              },
-              {
-              arrayStride: instanceMatrixSize,
-              stepMode: "instance",
-              attributes: [
-                // Instance Matrix
-                { shaderLocation: 2, offset: instanceMatrixOffset0, format: "float32x4", },
-                { shaderLocation: 3, offset: instanceMatrixOffset1, format: "float32x4", },
-                { shaderLocation: 4, offset: instanceMatrixOffset2, format: "float32x4", },
-                { shaderLocation: 5, offset: instanceMatrixOffset3, format: "float32x4", },
-              ],
-              }
-          ],
-          },
-
-          fragment: {
-            module: module,
-            entryPoint: "fs_main",
-            targets: [
-              { format: gbuffer.targets[0].format },
-              { format: gbuffer.targets[1].format },
-            ],
-          },
-
-          primitive: {
-            topology: "triangle-list",
-            cullMode: "back",
-          },
-
-          depthStencil: {
-            depthWriteEnabled: true,
-            depthCompare: "less",
-            format: "depth24plus",
-          },
-      });
-
-      // Uniforms
-      const uniformBufferSize = 4 * 4 * 4; // 4x4 matrix
-      this.uniformBuffer = device.createBuffer({
-        size: uniformBufferSize,
-        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-      });
-
-      this.uniformBindGroup = device.createBindGroup({
-        layout: this.pipeline.getBindGroupLayout(0),
-        entries: [{ binding: 0, resource: this.uniformBuffer }],
-      });
     }
 
     render(
@@ -142,9 +144,7 @@ export class SceneRasterPass {//extends RenderPass {
       };
 
       //// Scene Raster Pass
-      //const pass = this.begin(commandEncoder, renderPassDescriptor);
-      const pass = commandEncoder.beginRenderPass(renderPassDescriptor);
-      pass.setPipeline(this.pipeline);
+      const pass = this.begin(commandEncoder, renderPassDescriptor);
       pass.setBindGroup(0, this.uniformBindGroup);
 
       if (this.scene.changed) {

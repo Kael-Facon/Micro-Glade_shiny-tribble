@@ -5,6 +5,7 @@ import { canvasStyle, containerStyle } from "./UI/style";
 import { PostProcessState } from "./state/postProcessState";
 import PanelUI from "./UI/panel";
 import { createInputHandler } from "./inputs/inputs";
+import { LightingState } from "./state/lightingState";
 
 function resizeCanvas(ctx: HTMLCanvasElement, rect: DOMRect, dpr: number) {
   ctx.width =  rect.width * dpr;
@@ -16,6 +17,7 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const [PPState, setPPState] = useState<PostProcessState>(new PostProcessState());
+  const [LState, setLState] = useState<LightingState>(new LightingState());
 
   useEffect(() => {
     const container = containerRef.current;
@@ -36,11 +38,11 @@ export default function App() {
     const inputHandler = createInputHandler(window, canvas);
 
     initWebGPU(canvas).then(({ device, context, format }) => {
-      createRenderer(device, context, format, PPState, inputHandler);
+      createRenderer(device, context, format, LState, PPState, inputHandler);
     });
 
     return () => resizeObs.disconnect();
-  }, [PPState]);
+  }, [LState, PPState]);
 
   return (
     <div ref={containerRef} style={{...containerStyle}}>

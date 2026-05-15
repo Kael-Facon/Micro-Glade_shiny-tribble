@@ -1,4 +1,5 @@
 import lightingShader from "../../shaders/deffered_lighting.wgsl";
+import type { LightingState } from "../../state/lightingState";
 // import type DepthBuffer from "../buffers/DepthBuffer";
 
 import type GBuffer from "../buffers/G-Buffer";
@@ -6,15 +7,15 @@ import type RenderTarget from "../buffers/RenderTarget";
 import RenderPass from "./RenderPass";
 
 class SceneLightingPass extends RenderPass {
-    // device: GPUDevice;
-    // pipeline: GPURenderPipeline;
     bindGroup: GPUBindGroup;
+    uniformBuffer: GPUBuffer;
 
     constructor(
         device: GPUDevice,
         gbuffer: GBuffer,
         depthRead: GPUTexture,
         renderTarget: RenderTarget,
+        state: LightingState,
     ) {
         // Shader
         const module = device.createShaderModule({
@@ -25,9 +26,10 @@ class SceneLightingPass extends RenderPass {
         // Bind Group Layout
         const bindGroupLayout = device.createBindGroupLayout({
             entries: [
-                { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} }, //{ sampleType: "float", viewDimension: "2d", multisampled: false } },
-                { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: {} }, //{ sampleType: "float", viewDimension: "2d", multisampled: false } },
-                { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth", viewDimension: "2d"}},//, multisampled: false } },
+                { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+                { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+                { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth", viewDimension: "2d"}, },
+                { binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" }},
             ]
         });
 
@@ -51,8 +53,14 @@ class SceneLightingPass extends RenderPass {
         });
 
         super(device, pipeline);
-        // this.device = device;
-        // this.pipeline = pipeline;
+
+        // Uniforms
+        // const uniformBufferSize = 4 * 4; // 4 float
+        this.uniformBuffer = device.createBuffer({
+            label: "Post-Process uniform values",
+            size: state.uniformBuffer.byteLength,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
 
         this.bindGroup = device.createBindGroup({
             layout: bindGroupLayout,
@@ -60,6 +68,7 @@ class SceneLightingPass extends RenderPass {
                 { binding: 0, resource: gbuffer.targets[0].texture },
                 { binding: 1, resource: gbuffer.targets[1].texture },
                 { binding: 2, resource: depthRead },
+                { binding: 3, resource: this.uniformBuffer },
             ],
         });
     }
@@ -81,9 +90,7 @@ class SceneLightingPass extends RenderPass {
             ],
         };
 
-        // const pass = this.begin(commandEncoder, passDescriptor);
-        const pass = commandEncoder.beginRenderPass(passDescriptor);
-        pass.setPipeline(this.pipeline);
+        const pass = this.begin(commandEncoder, passDescriptor);
         pass.setBindGroup(0, this.bindGroup);
         pass.draw(3);
 

@@ -43,12 +43,6 @@ struct Result {
 	color: vec3f,
 }
 
-/*
-struct FSOutput {
-    @location(0) color: vec4<f32>,
-    // @builtin(frag_depth) depth: f32,
-};*/
-
 struct FragOut {
   @location(0) g0: vec4<f32>,
   @location(1) g1: vec4<f32>,
@@ -71,9 +65,7 @@ fn fs_main(in: VSOutput) -> FragOut {
   var ray_direction = (uniforms.InvViewMatrix * eye_direction).xyz;
 
   // Initialising
-  // let ray_origin = vec3<f32>(0., 10, 0.);//uniforms.CameraPos;//uniforms.modelViewProjectionMatrix[3].xyz; // Rays at camera Position
-  let ray_origin = uniforms.CameraPos;//uniforms.modelViewProjectionMatrix[3].xyz; // Rays at camera Position
-  // var ray_direction = (uniforms.modelViewProjectionMatrix * vec4(uv.x, uv.y, -1., 1)).xyz; // Current pixel's ray direction is at the x/y of the UV and pointing forwards, then normalised.
+  let ray_origin = uniforms.CameraPos;
   ray_direction = normalize(ray_direction);
 
   let hit : Result = raymarch(ray_origin, ray_direction);
@@ -89,15 +81,11 @@ fn fs_main(in: VSOutput) -> FragOut {
   let rayDepth = clip.z / clip.w;
 
   if (rayDepth > rasterDepth) {
-  // Nice for the depth But erase Raster g0 and g1 :/
-    // output.g0 = vec4f(0.);
-    // output.g1 = vec4f(0., 1., 0., 0.);
-    // output.depth = rasterDepth;
-    // return output;
-	  discard; // Nice for g0 and g1 but no depth :/
+	  discard;
   }
 
   let normal = getNormalFast(hitPos);
+  // let normal = terrain_normal(hitPos.x, hitPos.z);
 
   // write depth
   output.g0 = vec4(hit.color, 1.0);
@@ -122,7 +110,7 @@ fn raymarch(origin: vec3<f32>, dir: vec3<f32>) -> Result {
     }
 
     t += surface.signed_distance;
-    if (t > 100.0) {
+    if (t > 150.0) {
 		discard; 
 	}
   }
@@ -133,7 +121,7 @@ fn raymarch(origin: vec3<f32>, dir: vec3<f32>) -> Result {
 }
 
 
-// Terrain Generation
+//#region Terrain Generation Noise
 fn hash(p: vec2<f32>) -> f32 {
   return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453);
 }
@@ -155,12 +143,12 @@ fn noise(p: vec2<f32>) -> f32 {
 
 fn fbm(p: vec2<f32>) -> f32 {
   var value = 0.0;
-  var amplitude = 0.25;
-  var freq = 0.5;
+  var amplitude = 2.;
+  var freq = 0.125;
 
-  for (var i = 0; i < 3; i++) {
+  for (var i = 0; i < 5; i++) {
     value += amplitude * noise(p * freq);
-    freq *= 4.0;
+    freq *= 2.0;
     amplitude *= 0.25;
   }
 
@@ -173,10 +161,10 @@ fn ridgeNoise(p: vec2<f32>) -> f32 {
 
 fn terrainHeight(p: vec2<f32>) -> f32 {
   // If near 0 0 coord smooth it down (like a valley)
-  var h = fbm(p);
-  h = h * min(2., max(0.2, length(p) / 10.));
+  var h = fbm(p) * .5;
+  // h = h * max(min(length(p), 10.) / 10., 0.1);
 
-  return h - 0.1;
+  return h - 1.5;
 }
 
 fn distanceToWalls(p: vec2<f32>) -> f32 {
@@ -197,13 +185,13 @@ fn map(p: vec3<f32>) -> Surface {
   res.signed_distance = mix(0.0, terrain, flatten);
 
   // Color
-  res.color = max(min(height * 3, 1.), 0.3) * vec3f(0.3, 0.8, 0.4);
+  res.color = max(min(height * 3, 1.), 0.7) * vec3f(0.5, 1., 0.6);
 
   return res;
 }
 
 fn getNormalFast(p: vec3<f32>) -> vec3<f32> {
-  let e = 0.0005;
+  let e = 0.002;
 
   let h  = terrainHeight(p.xz);
   let hx = terrainHeight(p.xz + vec2<f32>(e, 0.0));
@@ -215,5 +203,4 @@ fn getNormalFast(p: vec3<f32>) -> vec3<f32> {
     h - hz
   ));
 }
-
 //#endregion

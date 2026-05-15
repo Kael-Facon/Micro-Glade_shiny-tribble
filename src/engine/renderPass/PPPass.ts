@@ -1,39 +1,21 @@
 import ppShader from "../../shaders/pp.wgsl";
 import { PostProcessState } from "../../state/postProcessState";
+import RenderPass from "./RenderPass";
 
-export class PostProcessPass {
-    pipeline: GPURenderPipeline;
+export class PostProcessPass extends RenderPass {
     uniformBuffer: GPUBuffer;
     uniformBindGroup: GPUBindGroup;
-
-    // renderTarget: GPUTexture;
 
     constructor(
         device: GPUDevice,
         state: PostProcessState,
         textureRead: GPUTexture,
         contextFormat: GPUTextureFormat,
-        // gbuffer: GBuffer,
-        // depth: DepthBuffer,
-        // context: GPUCanvasContext,
     ) {
         // Shader
         const module = device.createShaderModule({
             label: 'PP cube shader',
             code: ppShader,
-        });
-
-        // Sampler
-        const PPSampler = device.createSampler({
-            minFilter: 'linear',
-            magFilter: 'linear',
-        });
-        
-        // Uniforms
-        this.uniformBuffer = device.createBuffer({
-            label: "Post-Process uniform values",
-            size: state.uniformBuffer.byteLength,
-            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         });
 
         const bindGroupLayout = device.createBindGroupLayout({
@@ -44,17 +26,8 @@ export class PostProcessPass {
             ]
         });
 
-        this.uniformBindGroup = device.createBindGroup({
-            layout: bindGroupLayout,
-            entries: [
-                { binding: 0, resource: textureRead },
-                { binding: 1, resource: PPSampler },
-                { binding: 2, resource: { buffer: this.uniformBuffer } },
-            ],
-        });
-
         // Pipeline
-        this.pipeline = device.createRenderPipeline({
+        const pipeline = device.createRenderPipeline({
             label: 'Post-Process',
             layout: device.createPipelineLayout({bindGroupLayouts: [bindGroupLayout]}),
             vertex: {
@@ -67,6 +40,30 @@ export class PostProcessPass {
                 targets: [{ format: contextFormat }],
             },
         });
+
+        super(device, pipeline);
+
+        // Uniforms
+        this.uniformBuffer = device.createBuffer({
+            label: "Post-Process uniform values",
+            size: state.uniformBuffer.byteLength,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
+
+        // Sampler
+        const PPSampler = device.createSampler({
+            minFilter: 'linear',
+            magFilter: 'linear',
+        });
+
+        this.uniformBindGroup = device.createBindGroup({
+            layout: bindGroupLayout,
+            entries: [
+                { binding: 0, resource: textureRead },
+                { binding: 1, resource: PPSampler },
+                { binding: 2, resource: { buffer: this.uniformBuffer } },
+            ],
+        });
     }
 
     addPass(
@@ -74,23 +71,22 @@ export class PostProcessPass {
         target: GPUTexture
     ) {
         // Create Post-Process Pass Descriptor
-        const PPpassDescriptor: GPURenderPassDescriptor = {
+        const passDescriptor: GPURenderPassDescriptor = {
         label: 'Post-process render pass',
         colorAttachments: [
             {
-            view: target.createView(), 
-            loadOp: 'clear',
-            storeOp: 'store'
+                view: target.createView(), 
+                loadOp: 'clear',
+                storeOp: 'store'
             },
         ],
         };
 
         //// Post Process Pass
-        const PPpassEncoder = commandEncoder.beginRenderPass(PPpassDescriptor);
-        PPpassEncoder.setPipeline(this.pipeline);
-        PPpassEncoder.setBindGroup(0, this.uniformBindGroup);
-        PPpassEncoder.draw(3);
+        const pass = this.begin(commandEncoder, passDescriptor);
+        pass.setBindGroup(0, this.uniformBindGroup);
+        pass.draw(3);
 
-        PPpassEncoder.end();
+        pass.end();
     }
 }
