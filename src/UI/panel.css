@@ -1,0 +1,20 @@
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 200px;
+}
+
+.panel-row {
+  display: flex;
+  gap: 4px;
+}
+
+.panel-row--stacked {
+  flex-direction: column;
+}
+
+.panel-row--inline {
+  align-items: center;
+  justify-content: space-between;
+}

@@ -1,115 +1,74 @@
-import { panelStyle } from "./style";
-import type { PostProcessState } from "../state/postProcessState";
 import { useState } from "react";
+import { panelStyle } from "./style";
+import "./panel.css";
+import { useUniformValue } from "../hooks/useUniformState";
+import type { UniformState } from "../state/UniformState";
+import type { PostProcessState } from "../state/postProcessState";
 
-export default function PanelUI(
-  PPState: PostProcessState,
-) {
+interface ControlProps<K extends string> {
+  label: string;
+  state: UniformState<K>;
+  k: K;
+}
+
+function Slider<K extends string>({
+  label, state, k, min = 0, max = 10,
+}: ControlProps<K> & { min?: number; max?: number }) {
+  const value = useUniformValue(state, k);
+  return (
+    <label className="panel-row panel-row--stacked">
+      <span>{label}: {value.toFixed(2)}</span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={(max - min) / 100}
+        value={value}
+        onChange={(e) => state.set(k, e.target.valueAsNumber)}
+      />
+    </label>
+  );
+}
+
+function Checkbox<K extends string>({ label, state, k }: ControlProps<K>) {
+  const value = useUniformValue(state, k);
+  return (
+    <label className="panel-row panel-row--inline">
+      {label}
+      <input
+        type="checkbox"
+        checked={value !== 0}
+        onChange={(e) => state.set(k, e.target.checked)}
+      />
+    </label>
+  );
+}
+
+export default function Panel({ state }: { state: PostProcessState }) {
   const [collapsed, setCollapsed] = useState(true);
-
-  function buildIcon() {
-    return (
-        <button
-          className="toggle-btn"
-          onClick={() => setCollapsed(!collapsed)}>
-          {collapsed ? "☰" : "x"}
-        </button>
-    )
-  }
-
-  function buildRange(
-    label: string, 
-    defaultValue: number,
-    callback: (value: number) => void,
-    minValue: number = 0,
-    maxValue: number = 10,
-  ) {
-    return (
-      <label>
-        {label + ": " + defaultValue}
-        <input
-          type="range"
-          min={minValue}
-          max={maxValue}
-          step={(maxValue - minValue) / 100.}
-          defaultValue={defaultValue}
-          onChange={e => {callback(e.target.valueAsNumber)}}/>
-      </label>
-    ) 
-  }
-
-  function buildOption(
-    label: string,
-    defaultValue: number | boolean,
-    callback: (value: boolean) => void,
-  ) {
-    return (
-      <label>
-        {label}
-        <input 
-          type="checkbox" 
-          defaultChecked={Boolean(defaultValue)} 
-          onChange={e => {callback(e.target.checked)}}/>
-      </label>
-    )
-  }
-
-  function buildPanel() {
-    return (
-      <div>
-        {/*buildRange(
-            "Post-Process opacity", 
-            PPState.opacity, 
-            (e) => PPState.setOpacity(e), 0, 1
-        <br></br>
-        )*/}
-        {buildRange(
-            "Refraction depth", 
-            PPState.refractionDepth, 
-            (e) => PPState.setRefractionDepth(e), 0, 1.2
-        )}
-        <br></br>
-        {buildRange(
-            "Glass grid size", 
-            PPState.gridSize, 
-            (e) => PPState.setGridSize(e), 10, 100
-        )}
-        <br></br>
-        {buildOption(
-          "Balanced Method",
-          PPState.computeMethod,
-          (e) => PPState.setGlassComputeMethod(e),
-        )}
-        <br></br>
-        {!PPState.computeMethod &&
-          buildRange(
-            "Glass curviness", 
-            PPState.glassCurviness, 
-            (e) => PPState.setGlassCurviness(e), 1, 20
-          )
-        }
-        <br></br>
-        {!PPState.computeMethod &&
-          buildRange(
-              "Glass sharpness", 
-              PPState.glassSharpness, 
-              (e) => PPState.setGlassSharpness(e), 0, 1
-          )
-        }
-        <h3>Debug Options</h3>
-        {buildOption(
-          "Show Normal-Map",
-          PPState.showNormalMap,
-          (e) => PPState.setNormalMap(e),
-        )}
-      </div>
-    )
-  }
+  const balanced = useUniformValue(state, "computeMethod") !== 0;
 
   return (
-    <div style={{...panelStyle}}>
-      <div>{buildIcon()}</div>
-      <div>{!collapsed && buildPanel()}</div>
+    <div style={panelStyle}>
+      <button className="toggle-btn" onClick={() => setCollapsed((c) => !c)}>
+        {collapsed ? "☰" : "×"}
+      </button>
+
+      {!collapsed && (
+        <div className="panel-body">
+          <Slider label="Refraction depth" state={state} k="refractionDepth" max={1.2} />
+          <Slider label="Glass grid size" state={state} k="gridSize" min={10} max={100} />
+          <Checkbox label="Balanced Method" state={state} k="computeMethod" />
+          {!balanced && (
+            <>
+              <Slider label="Glass curviness" state={state} k="glassCurviness" min={1} max={20} />
+              <Slider label="Glass sharpness" state={state} k="glassSharpness" max={1} />
+            </>
+          )}
+          <h3>Debug Options</h3>
+          <Checkbox label="Show Normal-Map" state={state} k="showNormalMap" />
+        </div>
+      )}
     </div>
-  )   
+  );
 }

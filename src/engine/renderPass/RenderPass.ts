@@ -1,23 +1,37 @@
-class RenderPass {
-    device: GPUDevice;
-    pipeline: GPURenderPipeline;
+import type { FrameContext } from "../FrameContext";
 
-    constructor(
-        device: GPUDevice,
-        pipeline: GPURenderPipeline,
-    ) {
-        this.device = device;
-        this.pipeline = pipeline;
-    }
+/** Anything the Renderer can run each frame. */
+export interface Pass {
+  /** Write uniforms / upload data (called before any encoding). */
+  update?(frame: FrameContext): void;
+  /** Record GPU commands. */
+  encode(encoder: GPUCommandEncoder, frame: FrameContext): void;
+  /** Release GPU resources owned by the pass. */
+  dispose?(): void;
+}
 
-    begin(
-        encoder: GPUCommandEncoder,
-        descriptor: GPURenderPassDescriptor,
-    ) {
-        const pass = encoder.beginRenderPass(descriptor);
-        pass.setPipeline(this.pipeline);
-        return pass;
-    }
+/** Base class for passes that own a render pipeline. */
+abstract class RenderPass implements Pass {
+  protected readonly device: GPUDevice;
+  protected readonly pipeline: GPURenderPipeline;
+
+  constructor(device: GPUDevice, pipeline: GPURenderPipeline) {
+    this.device = device;
+    this.pipeline = pipeline;
+  }
+
+  abstract encode(encoder: GPUCommandEncoder, frame: FrameContext): void;
+
+  dispose(): void {}
+
+  protected begin(
+    encoder: GPUCommandEncoder,
+    descriptor: GPURenderPassDescriptor,
+  ) {
+    const pass = encoder.beginRenderPass(descriptor);
+    pass.setPipeline(this.pipeline);
+    return pass;
+  }
 }
 
 export default RenderPass;

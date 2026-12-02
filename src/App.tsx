@@ -1,53 +1,30 @@
-import { useEffect, useRef, useState } from "react";
-import { initWebGPU } from "./engine/initWebGPU";
-import { createRenderer } from "./engine/renderer";
+import { useRef, useState } from "react";
 import { canvasStyle, containerStyle } from "./UI/style";
-import { PostProcessState } from "./state/postProcessState";
-import PanelUI from "./UI/panel";
-import { createInputHandler } from "./inputs/inputs";
-import { LightingState } from "./state/lightingState";
-
-function resizeCanvas(ctx: HTMLCanvasElement, rect: DOMRect, dpr: number) {
-  ctx.width =  rect.width * dpr;
-  ctx.height = rect.height * dpr;
-}
+import { createPostProcessState } from "./state/postProcessState";
+import { createLightingState } from "./state/lightingState";
+import Panel from "./UI/panel";
+import { useCanvasResize, useEngine } from "./hooks/useEngine";
 
 export default function App() {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const [PPState, setPPState] = useState<PostProcessState>(new PostProcessState());
-  const [LState, setLState] = useState<LightingState>(new LightingState());
+  // Lazy initialiser: the constructor runs once, and the instance is stable.
+  const [ppState] = useState(createPostProcessState());
+  const [lState] = useState(createLightingState());
 
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    //#region Resize Observer
-    const resizeObs = new ResizeObserver(([e]) => {
-      // Update Device Pixel Ratio
-      const dpr = window.devicePixelRatio || 1;
-      resizeCanvas(canvas, e.contentRect, dpr);
-    });
-
-    resizeObs.observe(container);
-    //#endregion
-
-    const inputHandler = createInputHandler(window, canvas);
-
-    initWebGPU(canvas).then(({ device, context, format }) => {
-      createRenderer(device, context, format, LState, PPState, inputHandler);
-    });
-
-    return () => resizeObs.disconnect();
-  }, [LState, PPState]);
+  useCanvasResize(containerRef, canvasRef);
+  const error = useEngine(canvasRef, ppState, lState);
 
   return (
-    <div ref={containerRef} style={{...containerStyle}}>
-      <canvas ref={canvasRef} style={{...canvasStyle}}/>
-      {PanelUI(PPState)}
+    <div ref={containerRef} style={containerStyle}>
+      <canvas ref={canvasRef} style={canvasStyle} />
+      <Panel state={ppState} />
+      {error && (
+        <p style={{ position: "absolute", bottom: 10, left: 10, margin: 0, color: "crimson", zIndex: 1 }}>
+          WebGPU unavailable: {error}
+        </p>
+      )}
     </div>
   );
 }

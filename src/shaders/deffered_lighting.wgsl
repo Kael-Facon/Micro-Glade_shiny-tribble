@@ -72,7 +72,7 @@ fn fs_main(@builtin(position) fragCoord: vec4<f32>)
 
   // (uniforms.display == DEFAULT) or Unknown 
   // Compute default color
-  let lightDir = normalize(vec3<f32>(0.5, 1., 0.3));
+  let lightDir = normalize(vec3<f32>(0.5, 0.5, 0.3));
 
   let diff = max(dot(normal, lightDir), 0.0);
   let ambient = 0.2;

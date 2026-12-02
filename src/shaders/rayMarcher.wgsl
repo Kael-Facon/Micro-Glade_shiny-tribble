@@ -103,16 +103,12 @@ fn raymarch(origin: vec3<f32>, dir: vec3<f32>) -> Result {
   for (var i = 0; i < 64; i++) {
     res.position = origin + dir * t;
 
-	// Get Nearest Surface from Point
-	surface = map(res.position);
-    if (surface.signed_distance < 0.001) {
-		break;
-    }
+	  // Get Nearest Surface from Point
+	  surface = map(res.position);
+    if (surface.signed_distance < 0.001) { break; }
 
     t += surface.signed_distance;
-    if (t > 150.0) {
-		discard; 
-	}
+    if (t > 150.0) { discard; }
   }
   res.distance = t; 
   res.color = surface.color;// - min(max(getNormalFast(res.position).g, 0.0), 0.1); // Shades bottom half darker than top half

@@ -1,26 +1,11 @@
-export class LightingState {
-    // time: number; // Temporary should be defined on a more global scope
-    display: number;
+import { UniformState } from "./UniformState";
 
-    uniformBuffer: Float32Array<ArrayBufferLike>;
+// Order MUST match `struct Uniforms` in deffered_lighting.wgsl
+export type LightingKey = "display";
 
-    constructor() {
-        this.display = 2.;
+export type LightingState = UniformState<LightingKey>;
 
-        const values = [
-            this.display,
-        ];
-        const valueNumber = values.length;
-
-        this.uniformBuffer = new Float32Array(valueNumber);
-        this.uniformBuffer.set([
-            this.display,
-        ], 0);
-    }
-
-    setDisplay(value: number) {
-        this.display = value;
-        console.log(`Set display value to : ${this.display}`);
-        this.uniformBuffer.set([this.display], 0); 
-    }
-}
+export const createLightingState = (): LightingState =>
+  new UniformState<LightingKey>({
+    display: 2,
+  });
