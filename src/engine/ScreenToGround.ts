@@ -69,5 +69,5 @@ export function screenToGround(
     return null;
   }
 
-  return vec3.add(near, vec3.scale(direction, t));
+  return vec3.add(near, vec3.scale(direction, t), vec3.create());
 }
