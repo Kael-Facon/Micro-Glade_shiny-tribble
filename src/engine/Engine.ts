@@ -10,6 +10,7 @@ import { Scene } from "../scene/scene";
 import { BrickWall } from "../scene/brickWall";
 import { Renderer } from "./renderPass/Render";
 import { configureContext } from "./initWebGPU";
+import { screenToGround } from "./ScreenToGround";
 import type { FrameContext } from "./FrameContext";
 
 /**
@@ -89,7 +90,7 @@ export class Engine {
     const input = this.readInput();
 
     const frame = this.buildFrame(dt, input);
-    this.handleInput(input);
+    this.handleInput(input, frame);
 
     this.accumulatedTime += dt;
     if (this.accumulatedTime > 0.1) this.accumulatedTime = 0;
@@ -117,28 +118,49 @@ export class Engine {
     };
   }
 
-  private handleInput(input: Input) {
-    // Throttle (temporary, see the "event-based inputs" step)
-    if (this.accumulatedTime !== 0) return;
+  private handleInput(input: Input, frame: FrameContext) {
     const { wall } = this;
 
-    if (input.digital.addCube) {
-      const t = Date.now() / 2000;
-      const dist = 10;
-      wall.addWallPart(vec3.create(Math.sin(t) * dist, 0, Math.cos(t) * dist));
-    }
+    // --- Non throttled inputs ---
 
+    // Adjust the wall curvature with keyboard input
     if (input.digital.incCurvature) wall.adjustCurvature(0.05);
     if (input.digital.decCurvature) wall.adjustCurvature(-0.05);
 
+    // Change the display mode with keyboard input
     if (input.digital.changeDisplay) {
       this.lState.set("display", (this.lState.get("display") + 1) % 4);
     }
 
-    if (input.analog.clicked && input.analog.touching) {
-      wall.addWallPart(
-        vec3.create(input.analog.cx / 100, 0, input.analog.cy / 100),
+    // Add a new wall part with mouse click
+    if (input.analog.clicked) {
+      const worldPosition = screenToGround(
+        this.context.canvas,
+        input.analog.cx,
+        input.analog.cy,
+        frame,
       );
+
+      if (
+        worldPosition !== null &&
+        !isNaN(worldPosition[0]) &&
+        !isNaN(worldPosition[1]) &&
+        !isNaN(worldPosition[2])
+      ) {
+        wall.addWallPart(
+          vec3.create(worldPosition[0], worldPosition[1], worldPosition[2]),
+        );
+      }
+    }
+
+    // --- Throttled inputs ---
+
+    // Add a new wall part with keyboard input (throttled)
+    if (this.accumulatedTime !== 0) return;
+    if (input.digital.addCube) {
+      const t = Date.now() / 2000;
+      const dist = 10;
+      wall.addWallPart(vec3.create(Math.sin(t) * dist, 0, Math.cos(t) * dist));
     }
   }
 }

@@ -1,181 +1,3 @@
-/*// Input holds as snapshot of input state
-export default interface Input {
-  // Digital input (e.g keyboard state)
-  readonly digital: {
-    readonly forward: boolean;
-    readonly backward: boolean;
-    readonly left: boolean;
-    readonly right: boolean;
-    readonly up: boolean;
-    readonly down: boolean;
-    readonly addCube: boolean;
-    readonly incCurvature: boolean;
-    readonly decCurvature: boolean;
-    readonly changeDisplay: boolean;
-  };
-  // Analog input (e.g mouse, touchscreen)
-  readonly analog: {
-    readonly x: number;
-    readonly y: number;
-    readonly cx: number;
-    readonly cy: number;
-    readonly clicked: boolean;
-    readonly zoom: number;
-    readonly touching: boolean;
-  };
-}
-
-// InputHandler is a function that when called, returns the current Input state.
-export type InputHandler = () => Input;
-
-// createInputHandler returns an InputHandler by attaching event handlers to the window and canvas.
-export function createInputHandler(
-  window: Window,
-  canvas: HTMLCanvasElement
-): InputHandler {
-  const digital = {
-    forward: false,
-    backward: false,
-    left: false,
-    right: false,
-    up: false,
-    down: false,
-    addCube: false,
-    incCurvature: false,
-    decCurvature: false,
-    changeDisplay: false,
-  };
-  const analog = {
-    x: 0,
-    y: 0,
-    cx: 0,
-    cy: 0,
-    clicked: false,
-    zoom: 0,
-  };
-  let mouseDown = false;
-
-  const setDigital = (e: KeyboardEvent, value: boolean) => {
-    switch (e.code) {
-      case 'KeyW':
-        digital.forward = value;
-        e.preventDefault();
-        e.stopPropagation();
-        break;
-      case 'KeyS':
-        digital.backward = value;
-        e.preventDefault();
-        e.stopPropagation();
-        break;
-      case 'KeyA':
-        digital.left = value;
-        e.preventDefault();
-        e.stopPropagation();
-        break;
-      case 'KeyD':
-        digital.right = value;
-        e.preventDefault();
-        e.stopPropagation();
-        break;
-      case 'Space':
-        digital.up = value;
-        e.preventDefault();
-        e.stopPropagation();
-        break;
-      case 'KeyC':
-        digital.addCube = value;
-        e.preventDefault();
-        e.stopPropagation();
-        break;
-      case 'KeyF':
-        digital.incCurvature = value;
-        e.preventDefault();
-        e.stopPropagation();
-        break;
-      case 'KeyG':
-        digital.decCurvature = value;
-        e.preventDefault();
-        e.stopPropagation();
-        break;
-      case 'KeyR':
-        digital.changeDisplay = value;
-        e.preventDefault();
-        e.stopPropagation();
-        break;
-      case 'ShiftLeft':
-      case 'ControlLeft':
-        digital.down = value;
-        e.preventDefault();
-        e.stopPropagation();
-        break;
-    }
-  };
-
-  window.addEventListener('keydown', (e) => setDigital(e, true));
-  window.addEventListener('keyup', (e) => setDigital(e, false));
-
-  canvas.style.touchAction = 'pinch-zoom';
-
-  canvas.addEventListener('pointerdown', () => {
-    mouseDown = true;
-    analog.clicked = true;
-  });
-  canvas.addEventListener('pointerup', () => {
-    mouseDown = false;
-  });
-
-  canvas.addEventListener('pointermove', (e) => {
-    mouseDown = e.pointerType == 'mouse' ? (e.buttons & 1) !== 0 : true;
-    analog.cx = e.x;
-    analog.cy = e.y;
-
-    if (mouseDown) {
-      analog.x += e.movementX;
-      analog.y += e.movementY;
-    }
-
-    analog.clicked = false;
-  });
-
-  canvas.addEventListener(
-    'wheel',
-    (e) => {
-      mouseDown = (e.buttons & 1) !== 0;
-      if (mouseDown) {
-        // The scroll value varies substantially between user agents / browsers.
-        // Just use the sign.
-        analog.zoom += Math.sign(e.deltaY);
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    },
-    { passive: false }
-  );
-
-  return () => {
-    const out = {
-      digital,
-      analog: {
-        x: analog.x,
-        y: analog.y,
-        cx: analog.cx,
-        cy: analog.cy,
-        clicked: analog.clicked,
-        zoom: analog.zoom,
-        touching: mouseDown,
-      },
-    };
-    // Clear the analog values, as these accumulate.
-    analog.x = 0;
-    analog.y = 0;
-    analog.zoom = 0;
-
-    // Clear Digital value that needs to
-    return out;
-  };
-}
-*/
-
 // Input holds a snapshot of the input state
 export default interface Input {
   // Digital input (e.g keyboard state)
@@ -256,6 +78,11 @@ export function createInputHandler(
     zoom: 0,
   };
   let mouseDown = false;
+  let pointerMoved = false; // Track if the pointer has moved since the last down event
+  let downX = 0; // Store the x-coordinate of the pointer down event
+  let downY = 0; // Store the y-coordinate of the pointer down event
+  let clickPending = false; // Flag to indicate if a click is pending
+  const clickThreshold = 9; // 3x3 Define a threshold for detecting clicks (in pixels)
 
   // Handlers are named constants so removeEventListener can find them.
   const setDigital = (e: KeyboardEvent, value: boolean) => {
@@ -266,26 +93,54 @@ export function createInputHandler(
   };
   const onKeyDown = (e: KeyboardEvent) => setDigital(e, true);
   const onKeyUp = (e: KeyboardEvent) => setDigital(e, false);
+  const updatePointerPosition = (e: PointerEvent) => {
+    const rect = canvas.getBoundingClientRect();
 
-  const onPointerDown = () => {
+    // Coordinates relative to the canvas, in CSS pixels (not device pixels)
+    analog.cx = e.clientX - rect.left;
+    analog.cy = e.clientY - rect.top;
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
     mouseDown = true;
-    analog.clicked = true;
+    pointerMoved = false; // Reset the pointer moved flag
+
+    updatePointerPosition(e); // Update the pointer position on down event
+
+    // Store the xy-coordinate of the pointer down event
+    downX = analog.cx;
+    downY = analog.cy;
+
+    canvas.setPointerCapture(e.pointerId); // Capture the pointer to receive move events outside the canvas
   };
-  const onPointerUp = () => {
+
+  const onPointerUp = (e: PointerEvent) => {
+    updatePointerPosition(e); // Update the pointer position on up event
+
+    if (mouseDown && !pointerMoved) {
+      clickPending = true; // Set the click pending flag if the pointer was down and didn't move
+    }
+
     mouseDown = false;
+    canvas.releasePointerCapture(e.pointerId); // Release the pointer capture
   };
+
   const onPointerMove = (e: PointerEvent) => {
-    mouseDown = e.pointerType == "mouse" ? (e.buttons & 1) !== 0 : true;
-    analog.cx = e.x;
-    analog.cy = e.y;
+    updatePointerPosition(e); // Update the pointer position
 
     if (mouseDown) {
+      const deltaX = analog.cx - downX;
+      const deltaY = analog.cy - downY;
+
+      if (deltaX * deltaX + deltaY * deltaY > clickThreshold) {
+        pointerMoved = true; // Set the pointer moved flag if the pointer has moved
+      }
+
       analog.x += e.movementX;
       analog.y += e.movementY;
     }
-
-    analog.clicked = false;
   };
+
   const onWheel = (e: WheelEvent) => {
     mouseDown = (e.buttons & 1) !== 0;
     if (mouseDown) {
@@ -315,7 +170,7 @@ export function createInputHandler(
         y: analog.y,
         cx: analog.cx,
         cy: analog.cy,
-        clicked: analog.clicked,
+        clicked: clickPending,
         zoom: analog.zoom,
         touching: mouseDown,
       },
@@ -324,6 +179,9 @@ export function createInputHandler(
     analog.x = 0;
     analog.y = 0;
     analog.zoom = 0;
+
+    // Clear the click pending flag after reading it, so that the next read will not report a click unless another click occurs.
+    clickPending = false;
 
     // Clear one-shot digital values (safe now: `out` holds its own copy)
     digital.changeDisplay = false;
