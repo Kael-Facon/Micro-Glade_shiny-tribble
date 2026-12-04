@@ -524,4 +524,17 @@ export class BrickWall {
     this.instanceMatrices.forEach((m, i) => out.set(m, i * FLOATS_PER_MAT4));
     return out;
   }
+
+  /** Updates the endpoint of a temporary two-point wall. */
+  setEndPoint(point: Vec3) {
+    if (this.points.length !== 2) {
+      throw new Error("setEndPoint is only valid for a two-point preview wall");
+    }
+
+    if (vec3.equalsApproximately(this.points[1], point)) return;
+
+    this.points[1] = vec3.clone(point);
+    this.spline.computeLength();
+    this.rebuild();
+  }
 }

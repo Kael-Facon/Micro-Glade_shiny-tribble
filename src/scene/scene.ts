@@ -2,8 +2,11 @@ import type { BrickWall } from "./brickWall";
 import { Object } from "./object";
 
 export class Scene {
-  objects: Object[];
   brickWall: BrickWall | undefined;
+  previewWall: BrickWall | undefined;
+  previewEnabled = true;
+
+  objects: Object[];
   mergeObjects: Object | null;
   changed: boolean = false;
 

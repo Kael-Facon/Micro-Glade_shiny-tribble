@@ -22,7 +22,10 @@ export class Engine {
   private readonly context: GPUCanvasContext;
   private readonly renderer: Renderer;
   private readonly camera = new WASDCamera();
+  private readonly scene: Scene;
   private readonly wall: BrickWall;
+  private previewWall: BrickWall | undefined;
+  private previewAnchor: Float32Array | undefined;
   private readonly lState: LightingState;
   private readonly readInput: InputHandler;
 
@@ -45,18 +48,19 @@ export class Engine {
     this.readInput = readInput;
     configureContext(device, context, format);
 
-    const scene = new Scene();
     this.wall = new BrickWall([
       vec3.create(-1, 0, -3),
       vec3.create(-1, 0, -1),
       vec3.create(1, 0, 1),
       vec3.create(4, 0, 2),
     ]);
-    scene.brickWall = this.wall;
+
+    this.scene = new Scene();
+    this.scene.brickWall = this.wall;
 
     this.renderer = new Renderer(
       device,
-      scene,
+      this.scene,
       context,
       format,
       lState,
@@ -132,6 +136,11 @@ export class Engine {
       this.lState.set("display", (this.lState.get("display") + 1) % 4);
     }
 
+    // Toggle wall preview with keyboard input
+    if (input.digital.toggleWallPreview) {
+      this.scene.previewEnabled = !this.scene.previewEnabled;
+    }
+
     // Add a new wall part with mouse click
     if (input.analog.clicked) {
       const worldPosition = screenToGround(
@@ -162,5 +171,46 @@ export class Engine {
       const dist = 10;
       wall.addWallPart(vec3.create(Math.sin(t) * dist, 0, Math.cos(t) * dist));
     }
+
+    this.updateWallPreview(input, frame);
+  }
+
+  private updateWallPreview(input: Input, frame: FrameContext) {
+    if (!this.scene.previewEnabled) {
+      this.scene.previewWall = undefined;
+      return;
+    }
+
+    const cursorPosition = screenToGround(
+      this.context.canvas,
+      input.analog.cx,
+      input.analog.cy,
+      frame,
+    );
+
+    if (!cursorPosition) {
+      this.scene.previewWall = undefined;
+      return;
+    }
+
+    const anchor = this.wall.points[this.wall.points.length - 1];
+    if (!anchor) return;
+
+    // Create a new preview whenever the committed endpoint changes.
+    if (
+      !this.previewWall ||
+      !this.previewAnchor ||
+      !vec3.equalsApproximately(this.previewAnchor, anchor)
+    ) {
+      this.previewAnchor = vec3.clone(anchor, vec3.create());
+      this.previewWall = new BrickWall([
+        vec3.clone(anchor),
+        vec3.clone(cursorPosition),
+      ]);
+    } else {
+      this.previewWall.setEndPoint(cursorPosition);
+    }
+
+    this.scene.previewWall = this.previewWall;
   }
 }

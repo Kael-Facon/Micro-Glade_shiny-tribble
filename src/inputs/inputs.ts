@@ -12,6 +12,7 @@ export default interface Input {
     readonly incCurvature: boolean;
     readonly decCurvature: boolean;
     readonly changeDisplay: boolean;
+    readonly toggleWallPreview: boolean;
   };
   // Analog input (e.g mouse, touchscreen)
   readonly analog: {
@@ -49,6 +50,7 @@ const KEY_MAP: Record<string, DigitalKey> = {
   KeyF: "incCurvature",
   KeyG: "decCurvature",
   KeyR: "changeDisplay",
+  KeyP: "toggleWallPreview",
 };
 
 // createInputHandler attaches event handlers to the window and canvas.
@@ -68,6 +70,7 @@ export function createInputHandler(
     incCurvature: false,
     decCurvature: false,
     changeDisplay: false,
+    toggleWallPreview: false,
   };
   const analog = {
     x: 0,
@@ -87,10 +90,16 @@ export function createInputHandler(
   // Handlers are named constants so removeEventListener can find them.
   const setDigital = (e: KeyboardEvent, value: boolean) => {
     const key = KEY_MAP[e.code];
-    if (!key) return;
-    digital[key] = value;
+
+    if (key === "toggleWallPreview") {
+      if (value && !e.repeat) digital[key] = true;
+    } else {
+      digital[key] = value;
+    }
+
     e.preventDefault();
   };
+
   const onKeyDown = (e: KeyboardEvent) => setDigital(e, true);
   const onKeyUp = (e: KeyboardEvent) => setDigital(e, false);
   const updatePointerPosition = (e: PointerEvent) => {
@@ -185,6 +194,7 @@ export function createInputHandler(
 
     // Clear one-shot digital values (safe now: `out` holds its own copy)
     digital.changeDisplay = false;
+    digital.toggleWallPreview = false;
     return out;
   };
 

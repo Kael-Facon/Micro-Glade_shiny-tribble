@@ -11,6 +11,7 @@ import SceneLightingPass from "./LightingPass";
 import { SceneRayMarcherPass } from "./RaymarchPass";
 import { SceneRasterPass } from "./SceneRasterPass";
 import { PostProcessPass } from "./PPPass";
+import { WallPreviewPass } from "./WallPreviewPass";
 
 /** Builds the frame graph and runs it. Passes are executed in array order. */
 export class Renderer {
@@ -44,6 +45,9 @@ export class Renderer {
       new DepthCopyPass(depth),
       new SceneRayMarcherPass(device, gbuffer, depth),
       new SceneLightingPass(device, gbuffer, depth, target, lState),
+
+      new WallPreviewPass(device, scene, target, depth),
+
       new PostProcessPass(device, ppState, target, format, () =>
         context.getCurrentTexture(),
       ),
