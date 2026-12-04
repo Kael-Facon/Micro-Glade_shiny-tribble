@@ -6,7 +6,10 @@ import RenderPass from "./RenderPass";
 
 export class PostProcessPass extends RenderPass {
   private readonly uniformBuffer: GPUBuffer;
-  private readonly bindGroup: GPUBindGroup;
+  private bindGroup: GPUBindGroup;
+  private readonly bindGroupLayout: GPUBindGroupLayout;
+  private readonly sampler: GPUSampler;
+  private readonly source: RenderTarget;
   private readonly state: PostProcessState;
   private readonly getOutput: () => GPUTexture;
 
@@ -50,6 +53,8 @@ export class PostProcessPass extends RenderPass {
 
     super(device, pipeline);
 
+    this.source = source;
+    this.bindGroupLayout = bindGroupLayout;
     this.state = state;
     this.getOutput = getOutput;
 
@@ -59,19 +64,27 @@ export class PostProcessPass extends RenderPass {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
 
-    const sampler = device.createSampler({
+    this.sampler = device.createSampler({
       minFilter: "linear",
       magFilter: "linear",
     });
 
-    this.bindGroup = device.createBindGroup({
-      layout: bindGroupLayout,
+    this.bindGroup = this.createBindGroup();
+  }
+
+  private createBindGroup(): GPUBindGroup {
+    return this.device.createBindGroup({
+      layout: this.bindGroupLayout,
       entries: [
-        { binding: 0, resource: source.view },
-        { binding: 1, resource: sampler },
+        { binding: 0, resource: this.source.view },
+        { binding: 1, resource: this.sampler },
         { binding: 2, resource: { buffer: this.uniformBuffer } },
       ],
     });
+  }
+
+  resize() {
+    this.bindGroup = this.createBindGroup();
   }
 
   update() {

@@ -7,7 +7,8 @@ import RenderPass from "./RenderPass";
 
 export class SceneRayMarcherPass extends RenderPass {
   private readonly uniformBuffer: GPUBuffer;
-  private readonly bindGroup: GPUBindGroup;
+  private bindGroup: GPUBindGroup;
+  private bindGroupLayout: GPUBindGroupLayout;
   private readonly gbuffer: GBuffer;
   private readonly depth: DepthBuffer;
 
@@ -65,13 +66,22 @@ export class SceneRayMarcherPass extends RenderPass {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
 
-    this.bindGroup = device.createBindGroup({
-      layout: bindGroupLayout,
+    this.bindGroupLayout = bindGroupLayout;
+    this.bindGroup = this.createBindGroup();
+  }
+
+  private createBindGroup(): GPUBindGroup {
+    return this.device.createBindGroup({
+      layout: this.bindGroupLayout,
       entries: [
-        { binding: 0, resource: depth.viewA }, // read the raster depth
+        { binding: 0, resource: this.depth.viewA }, // read the raster depth
         { binding: 1, resource: { buffer: this.uniformBuffer } },
       ],
     });
+  }
+
+  resize() {
+    this.bindGroup = this.createBindGroup();
   }
 
   update({ camera }: FrameContext) {

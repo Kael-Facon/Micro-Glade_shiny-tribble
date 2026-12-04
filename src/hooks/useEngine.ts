@@ -21,8 +21,11 @@ export function useCanvasResize(
     const apply = (rect: DOMRectReadOnly) => {
       const dpr = window.devicePixelRatio || 1;
       // Integer, never 0: a 0-sized GPU texture is a validation error
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      const width = Math.max(1, Math.floor(rect.width * dpr));
+      const height = Math.max(1, Math.floor(rect.height * dpr));
+      // Assigning width/height clears the canvas even when the value is the same
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
     };
 
     apply(container.getBoundingClientRect()); // initial size, synchronously

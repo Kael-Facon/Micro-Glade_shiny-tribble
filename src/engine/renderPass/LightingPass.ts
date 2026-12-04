@@ -8,7 +8,10 @@ import { writeBuffer } from "../gpuUtils";
 import RenderPass from "./RenderPass";
 
 class SceneLightingPass extends RenderPass {
-  private readonly bindGroup: GPUBindGroup;
+  private bindGroup: GPUBindGroup;
+  private readonly bindGroupLayout: GPUBindGroupLayout;
+  private readonly gbuffer: GBuffer;
+  private readonly depth: DepthBuffer;
   private readonly uniformBuffer: GPUBuffer;
   private readonly renderTarget: RenderTarget;
   private readonly state: LightingState;
@@ -58,6 +61,9 @@ class SceneLightingPass extends RenderPass {
     super(device, pipeline);
 
     this.renderTarget = renderTarget;
+    this.gbuffer = gbuffer;
+    this.depth = depth;
+    this.bindGroupLayout = bindGroupLayout;
     this.state = state;
 
     this.uniformBuffer = device.createBuffer({
@@ -66,15 +72,23 @@ class SceneLightingPass extends RenderPass {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
 
-    this.bindGroup = device.createBindGroup({
-      layout: bindGroupLayout,
+    this.bindGroup = this.createBindGroup();
+  }
+
+  private createBindGroup(): GPUBindGroup {
+    return this.device.createBindGroup({
+      layout: this.bindGroupLayout,
       entries: [
-        { binding: 0, resource: gbuffer.targets[0].view },
-        { binding: 1, resource: gbuffer.targets[1].view },
-        { binding: 2, resource: depth.viewB },
+        { binding: 0, resource: this.gbuffer.targets[0].view },
+        { binding: 1, resource: this.gbuffer.targets[1].view },
+        { binding: 2, resource: this.depth.viewB },
         { binding: 3, resource: { buffer: this.uniformBuffer } },
       ],
     });
+  }
+
+  resize() {
+    this.bindGroup = this.createBindGroup();
   }
 
   update() {

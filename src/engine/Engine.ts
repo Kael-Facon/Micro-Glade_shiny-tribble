@@ -21,11 +21,13 @@ export class Engine {
   private readonly device: GPUDevice;
   private readonly context: GPUCanvasContext;
   private readonly renderer: Renderer;
+
   private readonly camera = new WASDCamera();
   private readonly scene: Scene;
   private readonly wall: BrickWall;
   private previewWall: BrickWall | undefined;
   private previewAnchor: Float32Array | undefined;
+
   private readonly lState: LightingState;
   private readonly readInput: InputHandler;
 
@@ -92,6 +94,12 @@ export class Engine {
 
     // Read inputs ONCE per frame and share the snapshot
     const input = this.readInput();
+
+    // The canvas size may have changed since the last frame, so we need to resize the renderer
+    // The canvas size is driven by the DOM (useCanvasResize); follow it here,
+    // between frames, so a resize can never happen in the middle of one.
+    const { width, height } = this.context.canvas;
+    this.renderer.resize(width, height);
 
     const frame = this.buildFrame(dt, input);
     this.handleInput(input, frame);
