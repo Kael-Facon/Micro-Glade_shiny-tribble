@@ -1,8 +1,8 @@
 import { mat4, vec3 } from "wgpu-matrix";
 
 import { WASDCamera } from "../state/cameraState";
+import type { InputController, Action } from "../inputs/inputs";
 import type Input from "../inputs/inputs";
-import type { InputHandler } from "../inputs/inputs";
 import type { PostProcessState } from "../state/postProcessState";
 import type { LightingState } from "../state/lightingState";
 
@@ -27,7 +27,13 @@ export class Engine {
   private readonly wall: BrickWall;
 
   private readonly lState: LightingState;
-  private readonly readInput: InputHandler;
+
+  // Input handling is done in two stages: the InputController emits events,
+  // and the Engine polls a snapshot of the current state each frame.
+  private readonly input: InputController;
+  private lastframe: FrameContext | undefined;
+  private unsubscribers: Array<() => void> = [];
+  // private readonly readInput: InputHandler;
 
   private rafId = 0;
   private disposed = false;
@@ -40,12 +46,16 @@ export class Engine {
     format: GPUTextureFormat,
     lState: LightingState,
     ppState: PostProcessState,
-    readInput: InputHandler,
+    input: InputController,
   ) {
     this.device = device;
     this.context = context;
     this.lState = lState;
-    this.readInput = readInput;
+    this.input = input;
+    this.unsubscribers = [
+      input.events.on("action", ({ action }) => this.onAction(action)),
+      input.events.on("click", ({ x, y }) => this.onClick(x, y)),
+    ];
     configureContext(device, context, format);
 
     this.wall = new BrickWall([
@@ -78,6 +88,8 @@ export class Engine {
     if (this.disposed) return;
     this.disposed = true;
 
+    this.unsubscribers.forEach((unsubscribe) => unsubscribe());
+
     cancelAnimationFrame(this.rafId);
     this.renderer.dispose();
     this.context.unconfigure();
@@ -91,7 +103,7 @@ export class Engine {
     this.lastTimestamp = now;
 
     // Read inputs ONCE per frame and share the snapshot
-    const input = this.readInput();
+    const input = this.input.read();
 
     // The canvas size may have changed since the last frame, so we need to resize the renderer
     // The canvas size is driven by the DOM (useCanvasResize); follow it here,
@@ -100,7 +112,9 @@ export class Engine {
     this.renderer.resize(width, height);
 
     const frame = this.buildFrame(dt, input);
-    this.handleInput(input, frame);
+    this.lastframe = frame;
+    this.updateWallPreview(input, frame);
+    // this.handleInput(input, frame);
 
     this.accumulatedTime += dt;
     if (this.accumulatedTime > 0.1) this.accumulatedTime = 0;
@@ -128,66 +142,47 @@ export class Engine {
     };
   }
 
-  private handleInput(input: Input, frame: FrameContext) {
-    const { wall } = this;
-
-    // --- Non throttled inputs ---
-
-    // Adjust the wall curvature with keyboard input
-    if (input.digital.incCurvature) wall.adjustCurvature(0.05);
-    if (input.digital.decCurvature) wall.adjustCurvature(-0.05);
-
-    // Change the display mode with keyboard input
-    if (input.digital.changeDisplay) {
-      this.lState.set("display", (this.lState.get("display") + 1) % 4);
-    }
-
-    // Toggle wall preview with keyboard input
-    if (input.digital.toggleWallPreview) {
-      this.scene.previewEnabled = !this.scene.previewEnabled;
-
-      if (!this.scene.previewEnabled) {
-        this.clearWallPreview();
-      }
-    }
-
-    // Add a new wall part with mouse click
-    if (input.analog.clicked) {
-      const worldPosition = screenToGround(
-        this.context.canvas,
-        input.analog.cx,
-        input.analog.cy,
-        frame,
-      );
-
-      if (
-        worldPosition !== null &&
-        !isNaN(worldPosition[0]) &&
-        !isNaN(worldPosition[1]) &&
-        !isNaN(worldPosition[2])
-      ) {
-        wall.addWallPart(
-          vec3.create(worldPosition[0], worldPosition[1], worldPosition[2]),
+  // ------ Input events handling ------
+  private onAction(action: Action) {
+    switch (action) {
+      case "incCurvature":
+        this.wall.adjustCurvature(0.05);
+        break;
+      case "decCurvature":
+        this.wall.adjustCurvature(-0.05);
+        break;
+      case "changeDisplay":
+        this.lState.set("display", (this.lState.get("display") + 1) % 4);
+        break;
+      case "toggleWallPreview":
+        this.scene.previewEnabled = !this.scene.previewEnabled;
+        break;
+      case "addCube": {
+        const t = Date.now() / 2000;
+        this.wall.addWallPart(
+          vec3.create(Math.sin(t) * 10, 0, Math.cos(t) * 10),
         );
+        break;
       }
-    }
-
-    this.updateWallPreview(input, frame);
-
-    // --- Throttled inputs ---
-
-    // Add a new wall part with keyboard input (throttled)
-    if (this.accumulatedTime !== 0) return;
-    if (input.digital.addCube) {
-      const t = Date.now() / 2000;
-      const dist = 10;
-      wall.addWallPart(vec3.create(Math.sin(t) * dist, 0, Math.cos(t) * dist));
     }
   }
 
+  private onClick(x: number, y: number) {
+    if (!this.lastframe) return;
+    const worldPosition = screenToGround(
+      this.context.canvas,
+      x,
+      y,
+      this.lastframe,
+    );
+    if (worldPosition && !worldPosition.some(Number.isNaN))
+      this.wall.addWallPart(vec3.clone(worldPosition));
+  }
+  // ------
+
   private updateWallPreview(input: Input, frame: FrameContext) {
     if (!this.scene.previewEnabled) {
-      this.scene.previewInstanceData = new Float32Array(0);
+      this.clearWallPreview();
       return;
     }
 

@@ -63,14 +63,7 @@ export function useEngine(
           device.destroy();
           return;
         }
-        engine = new Engine(
-          device,
-          context,
-          format,
-          lState,
-          ppState,
-          input.read,
-        );
+        engine = new Engine(device, context, format, lState, ppState, input);
         engine.start();
       })
       .catch((e: unknown) => {
