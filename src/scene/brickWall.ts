@@ -121,6 +121,12 @@ export class Spline {
 
 /** Pure data: describes the wall and produces instance matrices. No GPU code here. */
 export class BrickWall {
+  private readonly wallheight: number = 1.3;
+  private readonly brickWidth: number = 0.2;
+  private readonly brickHeight: number = 0.2;
+  private readonly brickLength: number = 0.4;
+  private readonly brickPadding: number = 0.02;
+
   readonly points: Vec3[];
   readonly geometry: Float32Array<ArrayBuffer> = cubeVertexArray;
   readonly vertexCount: number = cubeVertexCount;
@@ -132,20 +138,30 @@ export class BrickWall {
   private previewSpline?: Spline;
   private previewBaseVersion = -1;
   private previewEndpoint?: Vec3;
-  private previewData = new Float32Array(0);
 
   /** Changes whenever the preview instance data changes. */
   previewVersion = 0;
 
+  // Reusable CPU-side preview buffer.
+  // Its length represents capacity, not the number of active instances.
+  private previewData = new Float32Array(0);
+
+  // Exact-length view of the active preview data.
+  private previewResult = new Float32Array(0);
+
+  // Reusable matrix scratch space.
+  private previewBrickSize = vec3.create(
+    this.brickLength,
+    this.brickHeight,
+    this.brickWidth,
+  );
+
+  private previewBrickMatrix = mat4.create();
+  private previewScaledMatrix = mat4.create();
+
   instanceMatrices: Mat4[] = [];
   /** Incremented on every change, so consumers can tell when to re-upload. */
   version: number = 0;
-
-  wallheight: number = 1.3;
-  brickWidth: number = 0.2;
-  brickHeight: number = 0.2;
-  brickLength: number = 0.4;
-  brickPadding: number = 0.02;
 
   constructor(points: Vec3[]) {
     this.points = points;
@@ -233,7 +249,6 @@ export class BrickWall {
     const lastPoint = this.points[pointCount - 1];
     const finalSegmentLength = vec3.distance(lastPoint, endpoint);
 
-    // Avoid creating a degenerate final segment.
     if (finalSegmentLength < 1e-4) {
       return this.clearPreview();
     }
@@ -249,76 +264,107 @@ export class BrickWall {
       this.previewEndpoint = undefined;
     }
 
-    // No need to recalculate anything if the cursor hasn't moved.
+    // No work if the cursor hasn't moved.
     if (
       this.previewEndpoint &&
       vec3.equalsApproximately(this.previewEndpoint, endpoint)
     ) {
-      return this.previewData;
+      return this.previewResult;
     }
 
-    this.previewEndpoint = vec3.clone(endpoint);
+    // Reuse the endpoint vector instead of cloning it every frame.
+    if (!this.previewEndpoint) {
+      this.previewEndpoint = vec3.clone(endpoint);
+    } else {
+      this.previewEndpoint[0] = endpoint[0];
+      this.previewEndpoint[1] = endpoint[1];
+      this.previewEndpoint[2] = endpoint[2];
+    }
 
     const spline = this.previewSpline!;
 
-    // Update only the temporary endpoint.
-    spline.points[pointCount] = vec3.clone(endpoint);
+    spline.points[pointCount] = this.previewEndpoint;
 
-    // All previous cumulative distances are unchanged.
     spline.distances[pointCount] = this.spline.length + finalSegmentLength;
 
     spline.length = this.spline.length + finalSegmentLength;
 
-    // The final committed segment starts at pointCount - 2.
-    // With only one committed point, the preview starts at zero.
+    // Only the final committed segment and the new segment are affected.
     const affectedStartDistance =
       pointCount >= 2 ? this.spline.distances[pointCount - 2] : 0;
 
     const step = (this.brickLength + this.brickPadding) / 2;
     const rowHeight = this.brickHeight + this.brickPadding;
 
-    // Preserve the original global brick slot indices and staggering.
     const firstSlot = Math.max(
       0,
       Math.ceil(affectedStartDistance / step - 1e-8),
     );
 
-    const matrices: Mat4[] = [];
+    let outputOffset = 0;
 
+    // Generate only the affected suffix.
     for (let slot = firstSlot; slot * step < spline.length; slot++) {
       const modelMatrix = spline.getModelMatrixAt(slot * step);
 
       for (let row = slot % 2; row * rowHeight < this.wallheight; row += 2) {
-        const brick = mat4.translate(modelMatrix, [0, row * rowHeight, 0]);
+        this.ensurePreviewCapacity(outputOffset + 16);
 
-        matrices.push(
-          mat4.scale(
-            brick,
-            vec3.create(this.brickLength, this.brickHeight, this.brickWidth),
-          ),
+        // Reuse scratch matrices instead of allocating new ones.
+        mat4.translate(
+          modelMatrix,
+          [0, row * rowHeight, 0],
+          this.previewBrickMatrix,
         );
+
+        mat4.scale(
+          this.previewBrickMatrix,
+          this.previewBrickSize,
+          this.previewScaledMatrix,
+        );
+
+        // Write directly into the reusable Float32Array.
+        this.previewData.set(this.previewScaledMatrix, outputOffset);
+
+        outputOffset += 16;
       }
     }
 
-    // Pack the affected matrices for the GPU.
-    this.previewData = new Float32Array(matrices.length * 16);
-
-    matrices.forEach((matrix, index) => {
-      this.previewData.set(matrix, index * 16);
-    });
+    // Create a lightweight view with exactly the active number of floats.
+    this.previewResult = this.previewData.subarray(0, outputOffset);
 
     this.previewVersion++;
 
-    return this.previewData;
+    return this.previewResult;
   }
 
   private clearPreview(): Float32Array<ArrayBuffer> {
-    if (this.previewData.length > 0) {
-      this.previewData = new Float32Array(0);
+    if (this.previewResult.length > 0) {
+      this.previewResult = new Float32Array(0);
       this.previewEndpoint = undefined;
       this.previewVersion++;
     }
 
-    return this.previewData;
+    return this.previewResult;
+  }
+
+  private ensurePreviewCapacity(requiredFloats: number) {
+    if (this.previewData.length >= requiredFloats) return;
+
+    let capacity = Math.max(64, this.previewData.length);
+
+    while (capacity < requiredFloats) {
+      // TODO : Exponential growth is better for performance, but it can lead to excessive memory usage for large walls.
+      // Consider using a more balanced growth strategy.
+      // capacity *= 2;
+      capacity += 64; // Avoid exponential growth, which can be too aggressive for large walls
+    }
+
+    const next = new Float32Array(capacity);
+
+    // Preserve the currently active data.
+    next.set(this.previewResult);
+
+    this.previewData = next;
   }
 }
