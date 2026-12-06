@@ -3,8 +3,10 @@ import { Object } from "./object";
 
 export class Scene {
   brickWall: BrickWall | undefined;
-  previewWall: BrickWall | undefined;
+
   previewEnabled = true;
+  previewInstanceData: Float32Array<ArrayBuffer> = new Float32Array(0);
+  previewVersion = 0;
 
   objects: Object[];
   mergeObjects: Object | null;

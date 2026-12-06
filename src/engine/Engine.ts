@@ -25,8 +25,6 @@ export class Engine {
   private readonly camera = new WASDCamera();
   private readonly scene: Scene;
   private readonly wall: BrickWall;
-  private previewWall: BrickWall | undefined;
-  private previewAnchor: Float32Array | undefined;
 
   private readonly lState: LightingState;
   private readonly readInput: InputHandler;
@@ -147,6 +145,10 @@ export class Engine {
     // Toggle wall preview with keyboard input
     if (input.digital.toggleWallPreview) {
       this.scene.previewEnabled = !this.scene.previewEnabled;
+
+      if (!this.scene.previewEnabled) {
+        this.clearWallPreview();
+      }
     }
 
     // Add a new wall part with mouse click
@@ -170,6 +172,8 @@ export class Engine {
       }
     }
 
+    this.updateWallPreview(input, frame);
+
     // --- Throttled inputs ---
 
     // Add a new wall part with keyboard input (throttled)
@@ -179,13 +183,11 @@ export class Engine {
       const dist = 10;
       wall.addWallPart(vec3.create(Math.sin(t) * dist, 0, Math.cos(t) * dist));
     }
-
-    this.updateWallPreview(input, frame);
   }
 
   private updateWallPreview(input: Input, frame: FrameContext) {
     if (!this.scene.previewEnabled) {
-      this.scene.previewWall = undefined;
+      this.scene.previewInstanceData = new Float32Array(0);
       return;
     }
 
@@ -197,28 +199,23 @@ export class Engine {
     );
 
     if (!cursorPosition) {
-      this.scene.previewWall = undefined;
+      this.scene.previewInstanceData = new Float32Array(0);
       return;
     }
 
-    const anchor = this.wall.points[this.wall.points.length - 1];
-    if (!anchor) return;
+    const previewData = this.wall.getPreviewInstanceData(cursorPosition);
 
-    // Create a new preview whenever the committed endpoint changes.
-    if (
-      !this.previewWall ||
-      !this.previewAnchor ||
-      !vec3.equalsApproximately(this.previewAnchor, anchor)
-    ) {
-      this.previewAnchor = vec3.clone(anchor, vec3.create());
-      this.previewWall = new BrickWall([
-        vec3.clone(anchor),
-        vec3.clone(cursorPosition),
-      ]);
-    } else {
-      this.previewWall.setEndPoint(cursorPosition);
+    // Only notify the renderer when the data actually changes.
+    if (previewData !== this.scene.previewInstanceData) {
+      this.scene.previewInstanceData = previewData;
+      this.scene.previewVersion++;
     }
+  }
 
-    this.scene.previewWall = this.previewWall;
+  private clearWallPreview() {
+    if (this.scene.previewInstanceData.length === 0) return;
+
+    this.scene.previewInstanceData = new Float32Array(0);
+    this.scene.previewVersion++;
   }
 }

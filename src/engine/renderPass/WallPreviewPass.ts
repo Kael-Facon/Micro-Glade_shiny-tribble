@@ -26,8 +26,7 @@ export class WallPreviewPass extends RenderPass {
   private readonly bindGroup: GPUBindGroup;
 
   private previewMesh: InstancedMesh | undefined;
-  private previewVersion = -1;
-  private previewWall: Scene["previewWall"] = undefined;
+  private uploadedPreviewVersion = -1;
 
   constructor(
     device: GPUDevice,
@@ -152,17 +151,10 @@ export class WallPreviewPass extends RenderPass {
   update(frame: FrameContext) {
     writeBuffer(this.device, this.uniformBuffer, 0, frame.camera.viewProj);
 
-    const wall = this.scene.previewEnabled ? this.scene.previewWall : undefined;
-
-    if (wall !== this.previewWall) {
-      this.previewMesh?.destroy();
-      this.previewMesh = undefined;
-      this.previewWall = wall;
-      this.previewVersion = -1;
-    }
-
+    const wall = this.scene.brickWall;
     if (!wall) return;
 
+    // The preview uses the same geometry as the committed wall.
     if (!this.previewMesh) {
       this.previewMesh = new InstancedMesh(
         this.device,
@@ -171,9 +163,14 @@ export class WallPreviewPass extends RenderPass {
       );
     }
 
-    if (wall.version !== this.previewVersion) {
-      this.previewMesh.updateInstances(wall.getInstanceData());
-      this.previewVersion = wall.version;
+    // Upload only when the preview data changes.
+    if (this.uploadedPreviewVersion !== this.scene.previewVersion) {
+      const data = this.scene.previewEnabled
+        ? this.scene.previewInstanceData
+        : new Float32Array(0);
+
+      this.previewMesh.updateInstances(data);
+      this.uploadedPreviewVersion = this.scene.previewVersion;
     }
   }
 

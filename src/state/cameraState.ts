@@ -113,7 +113,7 @@ export class WASDCamera extends CameraBase implements Camera {
   movementSpeed = 10;
 
   // Speed multiplier for camera rotation
-  rotationSpeed = 1;
+  rotationSpeed = 0.5;
 
   // Movement velocity drag coeffient [0 .. 1]
   // 0: Continues forever
