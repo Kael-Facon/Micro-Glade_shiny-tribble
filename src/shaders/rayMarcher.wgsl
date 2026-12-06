@@ -108,7 +108,7 @@ fn raymarch(origin: vec3<f32>, dir: vec3<f32>) -> Result {
     if (surface.signed_distance < 0.001) { break; }
 
     t += surface.signed_distance;
-    if (t > 150.0) { discard; }
+    if (t > 170.0) { discard; }
   }
   res.distance = t; 
   res.color = surface.color;// - min(max(getNormalFast(res.position).g, 0.0), 0.1); // Shades bottom half darker than top half
@@ -160,7 +160,7 @@ fn terrainHeight(p: vec2<f32>) -> f32 {
   var h = fbm(p) * .5;
   // h = h * max(min(length(p), 10.) / 10., 0.1);
 
-  return h - 1.5;
+  return h - 0.75;
 }
 
 fn distanceToWalls(p: vec2<f32>) -> f32 {
@@ -180,8 +180,12 @@ fn map(p: vec3<f32>) -> Surface {
 
   res.signed_distance = mix(0.0, terrain, flatten);
 
+  let max_height = 0.5;
+  let min_height = -0.5;
+  let height_factor = (height - min_height) / (max_height - min_height); // Normalize height to [0, 1] range
+
   // Color
-  res.color = max(min(height * 3, 1.), 0.7) * vec3f(0.5, 1., 0.6);
+  res.color = vec3f(0.4, 0.9, 0.5) * height_factor + vec3f(0.3, 0.7, 0.3) * (1. - height_factor);
 
   return res;
 }

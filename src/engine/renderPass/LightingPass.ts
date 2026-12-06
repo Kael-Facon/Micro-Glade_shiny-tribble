@@ -4,8 +4,12 @@ import type { LightingState } from "../../state/lightingState";
 import type GBuffer from "../buffers/G-Buffer";
 import type DepthBuffer from "../buffers/DepthBuffer";
 import type RenderTarget from "../buffers/RenderTarget";
-import { writeBuffer } from "../gpuUtils";
+import { MAT4_BYTES, writeBuffer } from "../gpuUtils";
 import RenderPass from "./RenderPass";
+import type { FrameContext } from "../FrameContext";
+
+// invView + invProj (2 mat4) + camera position (vec4)
+const CAMERA_UNIFORM_BYTES = MAT4_BYTES * 2 + 4 * 4;
 
 class SceneLightingPass extends RenderPass {
   private bindGroup: GPUBindGroup;
@@ -13,6 +17,7 @@ class SceneLightingPass extends RenderPass {
   private readonly gbuffer: GBuffer;
   private readonly depth: DepthBuffer;
   private readonly uniformBuffer: GPUBuffer;
+  private readonly cameraBuffer: GPUBuffer;
   private readonly renderTarget: RenderTarget;
   private readonly state: LightingState;
 
@@ -39,6 +44,11 @@ class SceneLightingPass extends RenderPass {
         },
         {
           binding: 3,
+          visibility: GPUShaderStage.FRAGMENT,
+          buffer: { type: "uniform" },
+        },
+        {
+          binding: 4,
           visibility: GPUShaderStage.FRAGMENT,
           buffer: { type: "uniform" },
         },
@@ -72,6 +82,12 @@ class SceneLightingPass extends RenderPass {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
 
+    this.cameraBuffer = device.createBuffer({
+      label: "Lighting camera uniform values (invView + invProj + cameraPos)",
+      size: CAMERA_UNIFORM_BYTES,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+
     this.bindGroup = this.createBindGroup();
   }
 
@@ -83,6 +99,7 @@ class SceneLightingPass extends RenderPass {
         { binding: 1, resource: this.gbuffer.targets[1].view },
         { binding: 2, resource: this.depth.viewB },
         { binding: 3, resource: { buffer: this.uniformBuffer } },
+        { binding: 4, resource: { buffer: this.cameraBuffer } },
       ],
     });
   }
@@ -91,8 +108,17 @@ class SceneLightingPass extends RenderPass {
     this.bindGroup = this.createBindGroup();
   }
 
-  update() {
+  update({ camera }: FrameContext) {
     writeBuffer(this.device, this.uniformBuffer, 0, this.state.data);
+
+    writeBuffer(this.device, this.cameraBuffer, 0, camera.invView);
+    writeBuffer(this.device, this.cameraBuffer, MAT4_BYTES, camera.invProj);
+    writeBuffer(
+      this.device,
+      this.cameraBuffer,
+      MAT4_BYTES * 2,
+      camera.position,
+    );
   }
 
   encode(encoder: GPUCommandEncoder) {
@@ -114,6 +140,7 @@ class SceneLightingPass extends RenderPass {
 
   dispose() {
     this.uniformBuffer.destroy();
+    this.cameraBuffer.destroy();
   }
 }
 

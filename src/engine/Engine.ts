@@ -127,7 +127,7 @@ export class Engine {
   private buildFrame(dt: number, input: Input): FrameContext {
     const { canvas } = this.context;
     const aspect = canvas.width / canvas.height;
-    const projection = mat4.perspective((2 * Math.PI) / 5, aspect, 1, 100.0);
+    const projection = mat4.perspective((2 * Math.PI) / 5, aspect, 0.5, 200.0);
 
     const view = this.camera.update(dt, input);
 
@@ -196,6 +196,17 @@ export class Engine {
     if (!cursorPosition) {
       this.scene.previewInstanceData = new Float32Array(0);
       return;
+    }
+
+    // Check max distance from the wall to avoid previewing when the cursor is too far away
+    const maxPreviewDistance = 20.0;
+    if (cursorPosition && this.wall.points.length > 0) {
+      const wallPosition = this.wall.points[this.wall.points.length - 1];
+      const distance = vec3.distance(cursorPosition, wallPosition);
+      if (distance > maxPreviewDistance) {
+        this.clearWallPreview();
+        return;
+      }
     }
 
     const previewData = this.wall.getPreviewInstanceData(cursorPosition);
