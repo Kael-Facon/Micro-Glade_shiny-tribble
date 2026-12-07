@@ -131,6 +131,7 @@ export class BrickWall {
   readonly geometry: Float32Array<ArrayBuffer> = cubeVertexArray;
   readonly vertexCount: number = cubeVertexCount;
   readonly spline: Spline;
+  readonly maxBuildDistance: number = 20.0;
 
   // Preview data: recomputed every frame change
   // Preview cache
@@ -172,6 +173,10 @@ export class BrickWall {
   addWallPart(point: Vec3) {
     const last = this.points[this.points.length - 1];
     if (last && vec3.equalsApproximately(last, point)) return; // Skip duplicates
+
+    // Check max distance from the wall to avoid previewing when the cursor is too far away
+    const distance = vec3.distance(point, last);
+    if (distance > this.maxBuildDistance) return;
 
     this.points.push(point);
     this.spline.computeLength();
@@ -249,7 +254,10 @@ export class BrickWall {
     const lastPoint = this.points[pointCount - 1];
     const finalSegmentLength = vec3.distance(lastPoint, endpoint);
 
-    if (finalSegmentLength < 1e-4) {
+    if (
+      finalSegmentLength < 1e-4 ||
+      finalSegmentLength > this.maxBuildDistance
+    ) {
       return this.clearPreview();
     }
 
@@ -353,11 +361,16 @@ export class BrickWall {
 
     let capacity = Math.max(64, this.previewData.length);
 
+    // TODO : Exponential growth is better for performance, but it can lead to excessive memory usage for large walls.
+    /*
     while (capacity < requiredFloats) {
-      // TODO : Exponential growth is better for performance, but it can lead to excessive memory usage for large walls.
-      // Consider using a more balanced growth strategy.
       // capacity *= 2;
-      capacity += 64; // Avoid exponential growth, which can be too aggressive for large walls
+    }
+      */
+
+    // Ensure 64 bit alignment
+    if (capacity < requiredFloats) {
+      capacity = (requiredFloats / 64 + (requiredFloats % 64 ? 1 : 0)) * 64;
     }
 
     const next = new Float32Array(capacity);

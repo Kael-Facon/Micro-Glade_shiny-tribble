@@ -38,7 +38,7 @@ export class Engine {
   private rafId = 0;
   private disposed = false;
   private lastTimestamp = 0;
-  private accumulatedTime = 0;
+  // private accumulatedTime = 0;
 
   constructor(
     device: GPUDevice,
@@ -114,10 +114,16 @@ export class Engine {
     const frame = this.buildFrame(dt, input);
     this.lastframe = frame;
     this.updateWallPreview(input, frame);
-    // this.handleInput(input, frame);
 
+    if (this.lState.get("autoCycle")) {
+      const t = this.lState.get("timeOfDay") + dt * this.lState.get("daySpeed");
+      this.lState.set("timeOfDay", t - Math.floor(t)); // wrap to [0, 1)
+    }
+
+    /*
     this.accumulatedTime += dt;
     if (this.accumulatedTime > 0.1) this.accumulatedTime = 0;
+   */
 
     this.renderer.render(frame);
 
@@ -156,6 +162,12 @@ export class Engine {
         break;
       case "toggleWallPreview":
         this.scene.previewEnabled = !this.scene.previewEnabled;
+        break;
+      case "changeToneMap":
+        this.lState.set("toneMap", (this.lState.get("toneMap") + 1) % 4);
+        break;
+      case "toggleDayCycle":
+        this.lState.set("autoCycle", this.lState.get("autoCycle") === 0);
         break;
       case "addCube": {
         const t = Date.now() / 2000;
@@ -196,17 +208,6 @@ export class Engine {
     if (!cursorPosition) {
       this.scene.previewInstanceData = new Float32Array(0);
       return;
-    }
-
-    // Check max distance from the wall to avoid previewing when the cursor is too far away
-    const maxPreviewDistance = 20.0;
-    if (cursorPosition && this.wall.points.length > 0) {
-      const wallPosition = this.wall.points[this.wall.points.length - 1];
-      const distance = vec3.distance(cursorPosition, wallPosition);
-      if (distance > maxPreviewDistance) {
-        this.clearWallPreview();
-        return;
-      }
     }
 
     const previewData = this.wall.getPreviewInstanceData(cursorPosition);

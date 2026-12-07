@@ -11,8 +11,8 @@ const cubeVertexFDR = [ 0.5, -0.5,  0.5];
 const cubeVertexFUL = [-0.5,  0.5,  0.5];
 const cubeVertexFUR = [ 0.5,  0.5,  0.5];
 
-const normalB = [ 0,  0,  1];
-const normalF = [ 0,  0, -1];
+const normalB = [ 0,  0, -1];
+const normalF = [ 0,  0,  1];
 const normalD = [ 0, -1,  0];
 const normalU = [ 0,  1,  0];
 const normalL = [-1,  0,  0];

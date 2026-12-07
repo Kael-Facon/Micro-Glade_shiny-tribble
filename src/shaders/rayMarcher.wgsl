@@ -88,7 +88,7 @@ fn fs_main(in: VSOutput) -> FragOut {
   // let normal = terrain_normal(hitPos.x, hitPos.z);
 
   // write depth
-  output.g0 = vec4(hit.color, 1.0);
+  output.g0 = vec4(hit.color, 0.1); // terrain color : almost matte
   output.g1 = vec4(normal, 1.0);
   output.depth = rayDepth;
 

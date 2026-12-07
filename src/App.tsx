@@ -19,7 +19,7 @@ export default function App() {
   return (
     <div ref={containerRef} style={containerStyle}>
       <canvas ref={canvasRef} style={canvasStyle} />
-      <Panel state={ppState} />
+      <Panel state={ppState} lState={lState}/>
       {error && (
         <p style={{ position: "absolute", bottom: 10, left: 10, margin: 0, color: "crimson", zIndex: 1 }}>
           WebGPU unavailable: {error}

@@ -10,7 +10,9 @@ export type Action =
   | "incCurvature"
   | "decCurvature"
   | "changeDisplay"
-  | "toggleWallPreview";
+  | "toggleWallPreview"
+  | "changeToneMap"
+  | "toggleDayCycle";
 
 export interface InputEventMap {
   action: { action: Action; repeat: boolean };
@@ -73,6 +75,8 @@ const ACTION_MAP: Partial<Record<string, Action>> = {
   KeyG: "decCurvature",
   KeyR: "changeDisplay",
   KeyP: "toggleWallPreview",
+  KeyT: "changeToneMap",
+  KeyN: "toggleDayCycle",
 };
 
 // Actions that make sense while the key is held (OS key repeat)
