@@ -39,9 +39,9 @@ Switch between **Building** and **Visiting** mode by pressing the `V` key.
 - [x] Camera control
 - [x] Placing wall
 - [ ] "Draw" wall (maintaining mouse to draw wall path)
-- [ ] Clear distinction between View mode & Edit Mode
-- [ ] Rework UI
-- [ ] Rework filters and option/control panel (collapsable fields)
+- [x] Clear distinction between View mode & Edit Mode
+- [x] Rework UI
+- [x] Rework filters and option/control panel (collapsable fields)
 
 ### Rendering
 
@@ -93,5 +93,5 @@ Switch between **Building** and **Visiting** mode by pressing the `V` key.
 - [x] Debug View with deffered
 - [x] Refactoring Inputs handling
 - [ ] Add Option Menu for inputs
-- [ ] Switching mode UI (wall placement, looking around, ...)
+- [x] Switching mode UI (wall placement, looking around, ...)
 - [ ] Clean Up README.md

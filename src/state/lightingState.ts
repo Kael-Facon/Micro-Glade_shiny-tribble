@@ -26,6 +26,7 @@ const LightingDisplay = {
   ALBEDO: 1,
   NORMAL: 2,
   DEPTH: 3,
+  SHADOW: 4,
 } as const;
 
 export const ToneMap = {

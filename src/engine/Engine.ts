@@ -8,6 +8,8 @@ import type { LightingState } from "../state/lightingState";
 
 import { Scene } from "../scene/scene";
 import { BrickWall } from "../scene/brickWall";
+import { computeLight } from "../scene/light";
+import { computeShadow } from "../scene/shadow";
 import { Renderer } from "./renderPass/Render";
 import { configureContext } from "./initWebGPU";
 import { screenToGround } from "./ScreenToGround";
@@ -112,22 +114,17 @@ export class Engine {
     const { width, height } = this.context.canvas;
     this.renderer.resize(width, height);
 
-    const frame = this.buildFrame(dt, input);
-    this.lastframe = frame;
-    this.updateWallPreview(input, frame);
-
+    // Advance the day cycle FIRST, so the whole frame sees the same time
     if (this.lState.get("autoCycle")) {
       const t = this.lState.get("timeOfDay") + dt * this.lState.get("daySpeed");
       this.lState.set("timeOfDay", t - Math.floor(t)); // wrap to [0, 1)
     }
 
-    /*
-    this.accumulatedTime += dt;
-    if (this.accumulatedTime > 0.1) this.accumulatedTime = 0;
-   */
+    const frame = this.buildFrame(dt, input);
+    this.lastframe = frame;
+    this.updateWallPreview(input, frame);
 
     this.renderer.render(frame);
-
     this.rafId = requestAnimationFrame(this.frame);
   };
 
@@ -137,6 +134,7 @@ export class Engine {
     const projection = mat4.perspective((2 * Math.PI) / 5, aspect, 0.5, 200.0);
 
     const view = this.camera.update(dt, input);
+    const light = computeLight(this.lState.get("timeOfDay"));
 
     return {
       dt,
@@ -146,6 +144,8 @@ export class Engine {
         invProj: mat4.invert(projection),
         position: this.camera.position,
       },
+      light: light,
+      shadow: computeShadow(light.lightDir, this.camera.target),
     };
   }
 
@@ -159,7 +159,7 @@ export class Engine {
         this.wall.adjustCurvature(-0.05);
         break;
       case "changeDisplay":
-        this.lState.set("display", (this.lState.get("display") + 1) % 4);
+        this.lState.set("display", (this.lState.get("display") + 1) % 5);
         break;
       case "toggleWallPreview":
         this.scene.previewEnabled = !this.scene.previewEnabled;

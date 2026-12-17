@@ -50,10 +50,28 @@ struct Camera {
 }
 @group(0) @binding(4) var<uniform> camera: Camera;
 
+// Layout MUST match computeLight() in scene/light.ts
+struct Light {
+    sun_dir: vec4f,      // xyz
+    sun_color: vec4f,    // rgb, unscaled (sun disc)
+    light_dir: vec4f,    // xyz = active light direction, w = 1 if moon
+    light_color: vec4f,  // rgb, linear, intensity included
+}
+@group(0) @binding(5) var<uniform> light: Light;
+
+struct Shadow {
+    view_proj: mat4x4f,
+    params: vec4f, // x: texel world size, y: normal bias (texels), z: pcf radius (texels), w: depth bias
+}
+@group(0) @binding(6) var<uniform> shadow: Shadow;
+@group(0) @binding(7) var shadowTex: texture_depth_2d;
+@group(0) @binding(8) var shadowSampler: sampler_comparison;
+
 const DEFAULT = 0.;
 const ALBEDO = 1.;
 const NORMAL = 2.;
 const DEPTH = 3.;
+const SHADOW = 4.;
 
 const TM_CLAMP = 0.;
 const TM_REINHARD = 1.;
@@ -150,11 +168,15 @@ struct Atmosphere {
 }
 
 // t: 0 = midnight, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset
-fn atmosphere(t: f32) -> Atmosphere {
+fn atmosphere(_t: f32) -> Atmosphere {
   var a: Atmosphere;
 
-  let angle = (t - 0.25) * TAU;
-  a.sun_dir = normalize(vec3f(cos(angle), sin(angle), 0.3));
+  // let angle = (t - 0.25) * TAU;
+  // Light comes from the CPU: single source of truth (shadows use it too)
+  a.sun_dir = light.sun_dir.xyz;
+  a.sun_color = light.sun_color.xyz;
+  a.light_dir = light.light_dir.xyz;
+  a.light_color = light.light_color.xyz;
   let e = a.sun_dir.y; // sun elevation [-1:1]
 
   let day = smoothstep(-0.1, 0.35, e);
@@ -173,28 +195,12 @@ fn atmosphere(t: f32) -> Atmosphere {
   a.horizon = mix(mix(night_h, day_h, day), dusk_h, twilight * 0.85);
   a.zenith  = mix(mix(night_z, day_z, day), dusk_z, twilight * 0.6);
 
-  // Lights: sun while it is above the horizon, moon otherwise
-  a.sun_color = mix(vec3f(1.0, 0.55, 0.30), vec3f(1.0, 0.95, 0.85),
-                    smoothstep(0., 0.5, e));
-  const sun_intensity = 1.8;
-  const moon_color = vec3f(0.5, 0.6, 1.0);
-  const moon_intensity = 0.27;
-
-  if (e >= 0.) {
-    a.light_dir = a.sun_dir;
-    a.light_color = a.sun_color * sun_intensity * smoothstep(0., 0.2, e);
-  } else {
-    a.light_dir = -a.sun_dir;
-    a.light_color = moon_color * moon_intensity * smoothstep(0., 0.2, -e);
-  }
-
   // Ambient follows the sky, tinted by the twilight glow
   let night_amb = vec3f(0.04, 0.05, 0.10);
   a.ambient = mix(night_amb, vec3f(0.3), day);
   a.ambient = mix(a.ambient, a.horizon * 0.35, twilight * 0.4);
 
   a.exposure_boost = mix(1.8, 1.0, day); // keep nights readable
-  // a.exposure_boost = mix(1.0, 1.0, day); // keep nights readable
   return a;
 }
 //#endregion
@@ -236,6 +242,53 @@ fn sky_color(dir: vec3f, a: Atmosphere) -> vec3f {
   return col;
 }
 
+// ------ Shadows helper functions ----------
+// World-space position of the surface seen at this pixel
+fn world_position(fragCoord: vec2f, depth: f32) -> vec3f {
+  let size = vec2f(textureDimensions(g0));
+  let ndc = vec2f(
+    fragCoord.x / size.x * 2. - 1.,
+    1. - fragCoord.y / size.y * 2.,
+  );
+  let v = camera.invProj * vec4f(ndc, depth, 1.);
+  return (camera.invView * vec4f(v.xyz / v.w, 1.)).xyz;
+}
+
+// 1 = fully lit, 0 = fully shadowed
+fn shadow_factor(world_pos: vec3f, N: vec3f, L: vec3f) -> f32 {
+  let texel_world = shadow.params.x;
+
+  // Normal offset: push the lookup point off the surface, more at grazing angles
+  let NdotL = clamp(dot(N, L), 0., 1.);
+  let slope = sqrt(1. - NdotL * NdotL);
+  let p = world_pos + N * texel_world * shadow.params.y * slope;
+
+  let ls = shadow.view_proj * vec4f(p, 1.);
+  let proj = ls.xyz / ls.w;
+  let uv = vec2f(proj.x * 0.5 + 0.5, 0.5 - proj.y * 0.5);
+
+  // Outside the shadow map: assume lit
+  if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1. || proj.z > 1. || proj.z < 0.) {
+    return 1.;
+  }
+
+  let ref_depth = proj.z - shadow.params.w;
+
+  // The moon (light_dir.w = 1) gets a wider kernel, so softer shadows
+  let radius = shadow.params.z * (1. + light.light_dir.w);
+  let texel_uv = 1. / vec2f(textureDimensions(shadowTex));
+
+  // 3x3 taps, each one already a 2x2 hardware-filtered comparison
+  var sum = 0.;
+  for (var i = -1; i <= 1; i++) {
+    for (var j = -1; j <= 1; j++) {
+      let offset = vec2f(f32(i), f32(j)) * radius * texel_uv;
+      sum += textureSampleCompareLevel(shadowTex, shadowSampler, uv + offset, ref_depth);
+    }
+  }
+  return sum / 9.;
+}
+
 @fragment
 fn fs_main(@builtin(position) fragCoord: vec4<f32>)
   -> @location(0) vec4<f32> {
@@ -272,12 +325,21 @@ fn fs_main(@builtin(position) fragCoord: vec4<f32>)
 
   let N = normal;
   let L = atmo.light_dir;
+
+  // Compute Fragment's world position and compute its shadowing
+  let world_pos = world_position(fragCoord.xy, depth);
+  let sh = shadow_factor(world_pos, N, L);
+
+  if (uniforms.display == SHADOW) {
+    return vec4f(vec3f(sh), 1.);
+  }
+
   let V = -dir;                 // surface -> camera
   let specMask = g0v.a;         // material: 0 = matte, 1 = shiny
 
   // Linear lighting, HDR (no clamp)
   let NdotL = max(dot(N, L), 0.0);
-  var color = srgb_to_linear(albedo) * (atmo.ambient + NdotL * atmo.light_color);
+  var color = srgb_to_linear(albedo) * (atmo.ambient + NdotL * atmo.light_color * sh);
 
   // --- Specular (Blinn-Phong) ---
   let H = normalize(L + V);
@@ -287,7 +349,7 @@ fn fs_main(@builtin(position) fragCoord: vec4<f32>)
   let spec = pow(NdotH, uniforms.shininess)
            * fresnel
            * smoothstep(0.0, 0.1, NdotL);   // no highlight on the shadowed side
-  color += atmo.light_color * spec * uniforms.specular * specMask;
+  color += atmo.light_color * spec * uniforms.specular * specMask * sh;
 
   // --- Rim light (sky light grazing the silhouette) ---
   let NdotV = max(dot(N, V), 0.0);
