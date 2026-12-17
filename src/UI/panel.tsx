@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { panelStyle } from "./style";
+// import { panelStyle } from "./style";
 import "./panel.css";
 import { useUniformValue } from "../hooks/useUniformState";
 import type { UniformState } from "../state/UniformState";
@@ -17,8 +17,14 @@ function Slider<K extends string>({
 }: ControlProps<K> & { min?: number; max?: number }) {
   const value = useUniformValue(state, k);
   return (
-    <label className="panel-row panel-row--stacked">
-      <span>{label}: {value.toFixed(2)}</span>
+    <label className="inspector-control">
+      <span className="inspector-control__header">
+        <span>{label}</span>
+        <span className="inspector-control__value">
+          {value.toFixed(2)}
+        </span>
+      </span>
+
       <input
         type="range"
         min={min}
@@ -33,14 +39,18 @@ function Slider<K extends string>({
 
 function Checkbox<K extends string>({ label, state, k }: ControlProps<K>) {
   const value = useUniformValue(state, k);
+
   return (
-    <label className="panel-row panel-row--inline">
-      {label}
+    <label className="inspector-toggle">
+      <span>{label}</span>
+
       <input
         type="checkbox"
         checked={value !== 0}
         onChange={(e) => state.set(k, e.target.checked)}
       />
+
+      <span className="inspector-toggle__track" />
     </label>
   );
 }
@@ -49,15 +59,19 @@ function Select<K extends string>({
   label, state, k, options,
 }: ControlProps<K> & { options: string[] }) {
   const value = useUniformValue(state, k);
+
   return (
-    <label className="panel-row panel-row--inline">
-      {label}
+    <label className="inspector-select">
+      <span>{label}</span>
+
       <select
         value={value}
         onChange={(e) => state.set(k, Number(e.target.value))}
       >
         {options.map((name, i) => (
-          <option key={name} value={i}>{name}</option>
+          <option key={name} value={i}>
+            {name}
+          </option>
         ))}
       </select>
     </label>
@@ -65,42 +79,217 @@ function Select<K extends string>({
 }
 
 export default function Panel({ state, lState }: { state: PostProcessState, lState: LightingState }) {
-  const [collapsed, setCollapsed] = useState(true);
+  const [collapsed, setCollapsed] = useState(false);
   const balanced = useUniformValue(state, "computeMethod") !== 0;
 
   return (
-    <div style={panelStyle}>
-      <button className="toggle-btn" onClick={() => setCollapsed((c) => !c)}>
-        {collapsed ? "☰" : "×"}
-      </button>
-
+  <aside className={`inspector ${collapsed ? "is-collapsed" : ""}`}>
+    <header className="inspector__header">
       {!collapsed && (
-        <div className="panel-body">
-          <h3>Look</h3>
-            <Select label="Tone map" state={lState} k="toneMap" options={TONE_MAP_NAMES} />
-            <Slider label="Exposure" state={lState} k="exposure" min={0.2} max={3} />
-            <Slider label="Specular" state={lState} k="specular" max={3} />
-            <Slider label="Shininess" state={lState} k="shininess" min={4} max={128} />
-            <Slider label="Rim strength" state={lState} k="rimStrength" max={2} />
-            <Slider label="Rim power" state={lState} k="rimPower" min={1} max={8} />
-          <h3>Day / Night</h3>
-            <Slider label="Time (0 = midnight)" state={lState} k="timeOfDay" max={1} />
-            <Slider label="Cycle speed" state={lState} k="daySpeed" max={0.05} />
-            <Checkbox label="Auto cycle" state={lState} k="autoCycle" />
-          <h3>Glass Post-Process Effect</h3>
-            <Slider label="Refraction depth" state={state} k="refractionDepth" max={1.2} />
-            <Slider label="Glass grid size" state={state} k="gridSize" min={10} max={100} />
-            <Checkbox label="Balanced Method" state={state} k="computeMethod" />
-            {!balanced && (
-              <>
-                <Slider label="Glass curviness" state={state} k="glassCurviness" min={1} max={20} />
-                <Slider label="Glass sharpness" state={state} k="glassSharpness" max={1} />
-              </>
-            )}
-          <h3>Debug Options</h3>
-            <Checkbox label="Show Normal-Map" state={state} k="showNormalMap" />
+        <div>
+          <span className="inspector__eyebrow">
+            ENVIRONMENT
+          </span>
+          <h2>Scene settings</h2>
+          <p>Shape the atmosphere of your world.</p>
         </div>
       )}
-    </div>
-  );
+
+      <button
+        className="inspector__collapse"
+        onClick={() => setCollapsed((c) => !c)}
+        aria-label={collapsed ? "Open inspector" : "Collapse inspector"}
+        title={collapsed ? "Open settings" : "Collapse settings"}
+      >
+        {collapsed ? "☷" : "×"}
+      </button>
+    </header>
+
+    {!collapsed && (
+      <div className="inspector__content">
+        
+        {/* Time of day settings */}
+        <details className="inspector-section" open>
+          <summary>
+            <span>Scene</span>
+            <span className="inspector-section__hint">
+              Atmosphere
+            </span>
+          </summary>
+
+          <div className="inspector-section__content">
+            <Slider
+              label="Time of day"
+              state={lState}
+              k="timeOfDay"
+              max={1}
+            />
+
+            <Slider
+              label="Cycle speed"
+              state={lState}
+              k="daySpeed"
+              max={0.05}
+            />
+
+            <Checkbox
+              label="Automatic day cycle"
+              state={lState}
+              k="autoCycle"
+            />
+          </div>
+        </details>
+
+        {/* Advanced settings */}
+        <details className="inspector-advanced">
+          <summary>
+            <span className="inspector-advanced__icon">
+              ⚙
+            </span>
+
+            <span className="inspector-advanced__label">
+              Advanced settings
+              <small>Rendering & diagnostics</small>
+            </span>
+
+            <span className="inspector-advanced__badge">
+              DEVELOPER
+            </span>
+          </summary>
+
+          <div className="inspector-advanced__content">
+
+            {/* Advanced Lighting settings */}
+            <details className="inspector-section" open>
+              <summary>
+                <span>Lighting</span>
+                <span className="inspector-section__hint">
+                  Appearance
+                </span>
+              </summary>
+
+              <div className="inspector-section__content">
+                <Select
+                  label="Tone mapping"
+                  state={lState}
+                  k="toneMap"
+                  options={TONE_MAP_NAMES}
+                />
+
+                <Slider
+                  label="Exposure"
+                  state={lState}
+                  k="exposure"
+                  min={0.2}
+                  max={3}
+                />
+
+                <Slider
+                  label="Specular"
+                  state={lState}
+                  k="specular"
+                  max={3}
+                />
+
+                <Slider
+                  label="Shininess"
+                  state={lState}
+                  k="shininess"
+                  min={4}
+                  max={128}
+                />
+
+                <Slider
+                  label="Rim strength"
+                  state={lState}
+                  k="rimStrength"
+                  max={2}
+                />
+
+                <Slider
+                  label="Rim power"
+                  state={lState}
+                  k="rimPower"
+                  min={1}
+                  max={8}
+                />
+              </div>
+            </details>
+
+            {/* Advanced Post-processing settings */}
+            <details className="inspector-section">
+              <summary>
+                <span>Effects</span>
+                <span className="inspector-section__hint">
+                  Post-processing
+                </span>
+              </summary>
+
+              <div className="inspector-section__content">
+                <Slider
+                  label="Refraction depth"
+                  state={state}
+                  k="refractionDepth"
+                  max={1.2}
+                />
+
+                <Slider
+                  label="Glass grid size"
+                  state={state}
+                  k="gridSize"
+                  min={10}
+                  max={100}
+                />
+
+                <Checkbox
+                  label="Balanced method"
+                  state={state}
+                  k="computeMethod"
+                />
+
+                {!balanced && (
+                  <>
+                    <Slider
+                      label="Glass curviness"
+                      state={state}
+                      k="glassCurviness"
+                      min={1}
+                      max={20}
+                    />
+
+                    <Slider
+                      label="Glass sharpness"
+                      state={state}
+                      k="glassSharpness"
+                      max={1}
+                    />
+                  </>
+                )}
+              </div>
+            </details>
+
+            {/* Advanced Debug settings */}
+            <details className="inspector-section">
+              <summary>
+                <span>Debug</span>
+                <span className="inspector-section__hint">
+                  Diagnostics
+                </span>
+              </summary>
+
+              <div className="inspector-section__content">
+                <Checkbox
+                  label="Show normal map"
+                  state={state}
+                  k="showNormalMap"
+                />
+              </div>
+            </details>
+          
+            </div>
+          </details>
+      </div>
+    )}
+  </aside>
+);
 }
