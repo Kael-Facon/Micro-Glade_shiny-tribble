@@ -211,123 +211,199 @@ export class WASDCamera extends CameraBase implements Camera {
   }
 }
 
-// ArcballCamera implements a basic orbiting camera around the world origin
+// ArcballCamera is an orbit camera designed for inspecting and building a scene.
+// Mouse movement is applied directly (without inertia) so the camera stops
+// exactly when the user releases the orbit/pan button.
 export class ArcballCamera extends CameraBase implements Camera {
-  // The camera distance from the target
-  private distance = 0;
+  private target_: Vec3 = vec3.create(0, 0, 0);
+  private distance_: number;
+  private yaw: number;
+  private elevation: number;
 
-  // The current angular velocity
-  private angularVelocity = 0;
+  // ------ Speed ------
+  private readonly rotationSpeed = 0.003; // Radians of orbit per CSS pixel.
+  private readonly zoomSpeed = 0.12; // Exponential zoom amount per normalized wheel unit
+  private readonly panSpeed = 1.0; // World-space pan scale, relative to camera distance and canvas height
+  private readonly movementSpeed = 6; // WASD movement speed at the reference distance
+  private readonly movementReferenceDistance = 15; // Reference distance (at distance 15 of target speed = Arcball.movementSpeed (6))
 
-  // The current rotation axis
-  private axis_ = vec3.create();
+  // ------ Min and Max Values ------
+  // Minimum and maximum WASD movement speeds
+  private readonly minMovementSpeed = 2;
+  private readonly maxMovementSpeed = 18;
 
-  // Returns the rotation axis
-  get axis() {
-    return this.axis_;
-  }
-  // Assigns `vec` to the rotation axis
-  set axis(vec: Vec3) {
-    vec3.copy(vec, this.axis_);
-  }
+  private readonly minDistance = 3;
+  private readonly maxDistance = 45;
+  private readonly minElevation = (10 * Math.PI) / 180;
+  private readonly maxElevation = (85 * Math.PI) / 180;
 
-  // Speed multiplier for camera rotation
-  rotationSpeed = 1;
-
-  // Speed multiplier for camera zoom
-  zoomSpeed = 0.1;
-
-  // Rotation velocity drag coeffient [0 .. 1]
-  // 0: Spins forever
-  // 1: Instantly stops spinning
-  frictionCoefficient = 0.999;
-
-  // Construtor
   constructor(options?: {
-    // The initial position of the camera
-    position?: Vec3;
+    target: Vec3;
+    distance?: number;
+    yaw?: number;
+    elevation?: number;
   }) {
     super();
-    if (options && options.position) {
-      this.position = options.position;
-      this.distance = vec3.len(this.position);
-      this.back = vec3.normalize(this.position);
-      this.recalcuateRight();
-      this.recalcuateUp();
-    }
+    this.target_ = vec3.clone(options?.target ?? vec3.create(1, 0, -0.5));
+    this.distance_ = clamp(
+      options?.distance ?? 15,
+      this.minDistance,
+      this.maxDistance,
+    );
+    this.yaw = options?.yaw ?? 0.65;
+    this.elevation = clamp(
+      options?.elevation ?? 0.6,
+      this.minElevation,
+      this.maxElevation,
+    );
+    this.rebuildCameraMatrix();
   }
 
-  // Returns the camera matrix
-  get matrix() {
-    return super.matrix;
+  get target(): Vec3 {
+    return this.target_;
   }
 
-  // Assigns `mat` to the camera matrix, and recalcuates the distance
-  set matrix(mat: Mat4) {
-    super.matrix = mat;
-    this.distance = vec3.len(this.position);
+  set target(value: Vec3) {
+    this.target_ = vec3.clone(value);
+    this.target_[1] = 0;
+    this.rebuildCameraMatrix();
   }
 
+  get distance(): number {
+    return this.distance_;
+  }
+
+  set distance(value: number) {
+    this.distance_ = clamp(value, this.minDistance, this.maxDistance);
+    this.rebuildCameraMatrix();
+  }
+
+  /** Updates orbit, pan and zoom, then returns the view matrix. */
   update(deltaTime: number, input: Input): Mat4 {
-    const epsilon = 0.0000001;
+    this.updateAnalog(input);
+    this.upadteDigital(deltaTime, input);
 
-    if (input.analog.touching) {
-      // Currently being dragged.
-      this.angularVelocity = 0;
-    } else {
-      // Dampen any existing angular velocity
-      this.angularVelocity *= Math.pow(1 - this.frictionCoefficient, deltaTime);
-    }
-
-    // Calculate the movement vector
-    const movement = vec3.create();
-    vec3.addScaled(movement, this.right, input.analog.x, movement);
-    vec3.addScaled(movement, this.up, -input.analog.y, movement);
-
-    // Cross the movement vector with the view direction to calculate the rotation axis x magnitude
-    const crossProduct = vec3.cross(movement, this.back);
-
-    // Calculate the magnitude of the drag
-    const magnitude = vec3.len(crossProduct);
-
-    if (magnitude > epsilon) {
-      // Normalize the crossProduct to get the rotation axis
-      this.axis = vec3.scale(crossProduct, 1 / magnitude);
-
-      // Remember the current angular velocity. This is used when the touch is released for a fling.
-      this.angularVelocity = magnitude * this.rotationSpeed;
-    }
-
-    // The rotation around this.axis to apply to the camera matrix this update
-    const rotationAngle = this.angularVelocity * deltaTime;
-    if (rotationAngle > epsilon) {
-      // Rotate the matrix around axis
-      // Note: The rotation is not done as a matrix-matrix multiply as the repeated multiplications
-      // will quickly introduce substantial error into the matrix.
-      this.back = vec3.normalize(rotate(this.back, this.axis, rotationAngle));
-      this.recalcuateRight();
-      this.recalcuateUp();
-    }
-
-    // recalculate `this.position` from `this.back` considering zoom
-    if (input.analog.zoom !== 0) {
-      this.distance *= 1 + input.analog.zoom * this.zoomSpeed;
-    }
-    this.position = vec3.scale(this.back, this.distance);
-
-    // Invert the camera matrix to build the view matrix
+    this.rebuildCameraMatrix();
     this.view = mat4.invert(this.matrix);
     return this.view;
   }
 
-  // Assigns `this.right` with the cross product of `this.up` and `this.back`
-  recalcuateRight() {
-    this.right = vec3.normalize(vec3.cross(this.up, this.back));
+  private updateAnalog(input: Input) {
+    const { analog } = input;
+
+    // Orbiting
+    if (analog.orbiting) {
+      this.yaw -= analog.x * this.rotationSpeed;
+      this.elevation = clamp(
+        this.elevation + analog.y * this.rotationSpeed,
+        this.minElevation,
+        this.maxElevation,
+      );
+      // Panning
+    } else if (analog.panning) {
+      const viewportHeight = Math.max(analog.canvasHeight, 1);
+      const worldUnitsPerPixel =
+        (this.distance_ * this.panSpeed) / viewportHeight;
+
+      // Horizontal movement along the ground plane.
+      const groundRight = vec3.normalize(
+        vec3.create(this.right[0], 0, this.right[2]),
+      );
+
+      // Forward direction projected onto the ground plane.
+      const groundForward = vec3.normalize(
+        vec3.create(-this.back[0], 0, -this.back[2]),
+      );
+
+      // Dragging the scene moves the target in the opposite direction.
+      vec3.addScaled(
+        this.target_,
+        groundRight,
+        -analog.x * worldUnitsPerPixel,
+        this.target_,
+      );
+
+      vec3.addScaled(
+        this.target_,
+        groundForward,
+        analog.y * worldUnitsPerPixel,
+        this.target_,
+      );
+
+      this.target_[1] = 0;
+    }
+
+    if (analog.zoom !== 0) {
+      // Positive wheel delta means scrolling down, so move the camera away.
+      this.distance_ = clamp(
+        this.distance_ * Math.exp(analog.zoom * this.zoomSpeed),
+        this.minDistance,
+        this.maxDistance,
+      );
+    }
   }
 
-  // Assigns `this.up` with the cross product of `this.back` and `this.right`
-  recalcuateUp() {
-    this.up = vec3.normalize(vec3.cross(this.back, this.right));
+  private upadteDigital(deltaTime: number, input: Input) {
+    // Camera-relative WASD movement on the ground plane.
+    const { digital } = input;
+
+    const forwardInput = Number(digital.forward) - Number(digital.backward);
+
+    const rightInput = Number(digital.right) - Number(digital.left);
+
+    if (forwardInput !== 0 || rightInput !== 0) {
+      const groundForward = vec3.normalize(
+        vec3.create(-this.back[0], 0, -this.back[2]),
+      );
+
+      const groundRight = vec3.normalize(
+        vec3.create(this.right[0], 0, this.right[2]),
+      );
+
+      const movement = vec3.create();
+
+      vec3.addScaled(movement, groundForward, forwardInput, movement);
+
+      vec3.addScaled(movement, groundRight, rightInput, movement);
+
+      // Prevent faster diagonal movement.
+      vec3.normalize(movement, movement);
+
+      // Scale speed with the current orbit distance.
+      const speed = clamp(
+        this.movementSpeed * (this.distance_ / this.movementReferenceDistance),
+        this.minMovementSpeed,
+        this.maxMovementSpeed,
+      );
+
+      // Avoid large movement jumps after a stalled frame.
+      const dt = Math.min(Math.max(deltaTime, 0), 0.1);
+
+      vec3.addScaled(this.target_, movement, speed * dt, this.target_);
+    }
+  }
+
+  private rebuildCameraMatrix() {
+    const cosElevation = Math.cos(this.elevation);
+    const back = vec3.create(
+      Math.sin(this.yaw) * cosElevation,
+      Math.sin(this.elevation),
+      Math.cos(this.yaw) * cosElevation,
+    );
+
+    // Keep target to ground level
+    this.target_[1] = 0;
+
+    // A world-up reference keeps the camera upright as it orbits.
+    const worldUp = vec3.create(0, 1, 0);
+    const right = vec3.normalize(vec3.cross(worldUp, back));
+    const up = vec3.normalize(vec3.cross(back, right));
+    const position = vec3.add(this.target_, vec3.scale(back, this.distance_));
+
+    this.back = back;
+    this.right = right;
+    this.up = up;
+    this.position = position;
   }
 }
 
@@ -341,10 +417,12 @@ function mod(x: number, div: number): number {
   return x - Math.floor(Math.abs(x) / div) * div * Math.sign(x);
 }
 
+/*
 // Returns `vec` rotated `angle` radians around `axis`
 function rotate(vec: Vec3, axis: Vec3, angle: number): Vec3 {
   return vec3.transformMat4Upper3x3(vec, mat4.rotation(axis, angle));
 }
+  */
 
 // Returns the linear interpolation between 'a' and 'b' using 's'
 function lerp(a: Vec3, b: Vec3, s: number): Vec3 {

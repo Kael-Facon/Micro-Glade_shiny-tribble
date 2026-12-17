@@ -1,7 +1,7 @@
 import { mat4, vec3 } from "wgpu-matrix";
 
-import { WASDCamera } from "../state/cameraState";
-import type { InputController, Action } from "../inputs/inputs";
+import { ArcballCamera } from "../state/cameraState";
+import type { InputController, Action, InputMode } from "../inputs/inputs";
 import type Input from "../inputs/inputs";
 import type { PostProcessState } from "../state/postProcessState";
 import type { LightingState } from "../state/lightingState";
@@ -22,7 +22,7 @@ export class Engine {
   private readonly context: GPUCanvasContext;
   private readonly renderer: Renderer;
 
-  private readonly camera = new WASDCamera();
+  private readonly camera = new ArcballCamera(); // WASDCamera();
   private readonly scene: Scene;
   private readonly wall: BrickWall;
 
@@ -31,6 +31,7 @@ export class Engine {
   // Input handling is done in two stages: the InputController emits events,
   // and the Engine polls a snapshot of the current state each frame.
   private readonly input: InputController;
+  private viewMode: InputMode = "building";
   private lastframe: FrameContext | undefined;
   private unsubscribers: Array<() => void> = [];
   // private readonly readInput: InputHandler;
@@ -169,6 +170,12 @@ export class Engine {
       case "toggleDayCycle":
         this.lState.set("autoCycle", this.lState.get("autoCycle") === 0);
         break;
+      case "switchViewMode": {
+        this.viewMode = this.viewMode === "building" ? "visiting" : "building";
+        this.scene.previewEnabled = this.viewMode === "building";
+        this.input.setMode(this.viewMode);
+        break;
+      }
       case "addCube": {
         const t = Date.now() / 2000;
         this.wall.addWallPart(

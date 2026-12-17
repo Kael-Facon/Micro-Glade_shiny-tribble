@@ -12,6 +12,26 @@ The goal is for the project to include :
 - Nice post processing
 - Interactivity
 
+# Usage
+
+## Modes
+
+Switch between **Building** and **Visiting** mode by pressing the `V` key.
+
+### Building Mode
+
+- **Left mouse**: place wall in the scene.
+- **Right mouse drag**: orbit around the scene.
+- **Mouse wheel drag** or **Right mouse drag + Shift**: move the orbit target.
+- **Mouse wheel**: zoom in and out.
+
+### View Mode
+
+- **Left mouse drag:** move the orbit target.
+- **Right mouse drag:** orbit around the scene.
+- **Mouse wheel drag:** move the orbit target.
+- **Mouse wheel:** zoom in and out.
+
 # Tasks
 
 ### General
