@@ -18,7 +18,7 @@ export interface LightFrame {
 export interface ShadowFrame {
   // World -> light clip space (orthographic, WebGPU depth range 0..1)
   viewProj: Float32Array;
-  // Packed uniform (20 floats) for the lighting shader
+  // Packed uniform (24 floats) for the lighting shader
   data: Float32Array;
 }
 

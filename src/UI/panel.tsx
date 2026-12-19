@@ -5,6 +5,7 @@ import { useUniformValue } from "../hooks/useUniformState";
 import type { UniformState } from "../state/UniformState";
 import type { PostProcessState } from "../state/postProcessState";
 import { TONE_MAP_NAMES, type LightingState } from "../state/lightingState"; 
+import type { ShadowState } from "../state/shadowState";
 
 interface ControlProps<K extends string> {
   label: string;
@@ -78,9 +79,10 @@ function Select<K extends string>({
   );
 }
 
-export default function Panel({ state, lState }: { state: PostProcessState, lState: LightingState }) {
+export default function Panel({ state, lState, sState }: { state: PostProcessState, lState: LightingState, sState: ShadowState }) {
   const [collapsed, setCollapsed] = useState(false);
   const balanced = useUniformValue(state, "computeMethod") !== 0;
+  const adaptative = useUniformValue(sState, "adaptative") !== 0;
 
   return (
   <aside className={`inspector ${collapsed ? "is-collapsed" : ""}`}>
@@ -213,6 +215,34 @@ export default function Panel({ state, lState }: { state: PostProcessState, lSta
                   min={1}
                   max={8}
                 />
+              </div>
+            </details>
+            
+            {/* Advanced Shadow settings */}
+            <details className="inspector-section">
+              <summary>
+                <span>Shadows</span>
+                <span className="inspector-section__hint">Shadow map</span>
+              </summary>
+
+              <div className="inspector-section__content">
+                <Checkbox label="Enable shadows" state={sState} k="enabled" />
+
+                <Checkbox label="Adaptive radius" state={sState} k="adaptative" />
+
+                {adaptative && (
+                  <Slider
+                    label="Radius / distance"
+                    state={sState}
+                    k="distanceFactor"
+                    min={0.5}
+                    max={2.5}
+                  />
+                )}
+
+                <Slider label="Softness (PCF)" state={sState} k="pcfRadius" max={3} />
+                <Slider label="Normal bias" state={sState} k="normalBias" max={4} />
+                <Slider label="Depth bias" state={sState} k="depthBias" max={0.2} />
               </div>
             </details>
 

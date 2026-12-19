@@ -62,6 +62,7 @@ struct Light {
 struct Shadow {
     view_proj: mat4x4f,
     params: vec4f, // x: texel world size, y: normal bias (texels), z: pcf radius (texels), w: depth bias
+    flags: vec4f, // x: enabled
 }
 @group(0) @binding(6) var<uniform> shadow: Shadow;
 @group(0) @binding(7) var shadowTex: texture_depth_2d;
@@ -256,6 +257,8 @@ fn world_position(fragCoord: vec2f, depth: f32) -> vec3f {
 
 // 1 = fully lit, 0 = fully shadowed
 fn shadow_factor(world_pos: vec3f, N: vec3f, L: vec3f) -> f32 {
+  if (shadow.flags.x == 0.) { return 1.; }
+
   let texel_world = shadow.params.x;
 
   // Normal offset: push the lookup point off the surface, more at grazing angles

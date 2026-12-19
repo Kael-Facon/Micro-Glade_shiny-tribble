@@ -2,6 +2,7 @@ import { useRef, useState, useEffect } from "react";
 import { canvasStyle, containerStyle } from "./UI/style";
 import { createPostProcessState } from "./state/postProcessState";
 import { createLightingState } from "./state/lightingState";
+import { createShadowState } from "./state/shadowState";
 import Panel from "./UI/panel";
 import { useCanvasResize, useEngine } from "./hooks/useEngine";
 
@@ -12,9 +13,10 @@ export default function App() {
   // Lazy initialiser: the constructor runs once, and the instance is stable.
   const [ppState] = useState(createPostProcessState());
   const [lState] = useState(createLightingState());
+  const [sState] = useState(createShadowState());
 
   useCanvasResize(containerRef, canvasRef);
-  const error = useEngine(canvasRef, ppState, lState);
+  const error = useEngine(canvasRef, ppState, lState, sState);
 
   // Hide / Show UI on screen
   const [uiVisible, setUiVisible] = useState(true);
@@ -73,7 +75,7 @@ export default function App() {
         </aside>
 
       {/* Top Right Project States and options (World time; Light effects; Post-process; Debug)*/}
-        <Panel state={ppState} lState={lState} />
+        <Panel state={ppState} lState={lState} sState={sState}/>
    
       {/* Bottom Center Project context bar (Current action and shortcuts)*/}
         <div className="context-bar">

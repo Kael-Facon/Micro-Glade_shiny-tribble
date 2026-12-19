@@ -1,22 +1,28 @@
 import { mat4, vec3, type Vec3 } from "wgpu-matrix";
 import type { ShadowFrame } from "../engine/FrameContext";
+import type { ShadowState } from "../state/shadowState";
 
 export const SHADOW_MAP_SIZE = 2048;
-/** Radius (world units) of the sphere around the camera target covered by the map. */
-export const SHADOW_RADIUS = 35;
-/** How far in front of the sphere (toward the light) casters are still drawn. */
+// Radius (world units) of the sphere around the camera target covered by the map.
+const FIXED_RADIUS = 35; // used when "adaptative" shadows are off
+const MIN_RADIUS = 10;
+const MAX_RADIUS = 64;
+// How far in front of the sphere (toward the light) casters are still drawn.
 const CASTER_MARGIN = 30;
 
 const ORIGIN = vec3.create(0, 0, 0);
 const WORLD_UP = vec3.create(0, 1, 0);
 
-/** Depth range of the light frustum, in world units (see near/far below). */
-export const SHADOW_DEPTH_RANGE = 2 * SHADOW_RADIUS + CASTER_MARGIN;
-
-// Tuning values (step 7 can expose them in the panel)
-const SHADOW_NORMAL_BIAS = 1.5; // normal offset, in shadow texels
-const SHADOW_PCF_RADIUS = 1.0; // PCF kernel spacing, in shadow texels
-const SHADOW_DEPTH_BIAS = 0.0003; // in 0..1 depth units (~3 cm with a 100-unit range)
+/**
+ * Rounds a wanted radius UP to the next step of a geometric series
+ * (MIN_RADIUS * sqrt(2)^n). The radius, hence the texel size, only changes
+ * at a few distances, so the texel snapping stays stable in between.
+ */
+function quantizeRadius(wanted: number): number {
+  const clamped = Math.min(Math.max(wanted, MIN_RADIUS), MAX_RADIUS);
+  const steps = Math.ceil(Math.log2(clamped / MIN_RADIUS) * 2 - 1e-6);
+  return Math.min(MIN_RADIUS * 2 ** (steps / 2), MAX_RADIUS);
+}
 
 /**
  * Orthographic light camera fitted to a sphere around `center`.
@@ -28,9 +34,15 @@ const SHADOW_DEPTH_BIAS = 0.0003; // in 0..1 depth units (~3 cm with a 100-unit 
 export function computeShadow(
   lightDir: Vec3,
   center: Vec3,
-  radius = SHADOW_RADIUS,
+  cameraDistance: number,
+  s: ShadowState,
   mapSize = SHADOW_MAP_SIZE,
 ): ShadowFrame {
+  const radius = s.get("adaptative")
+    ? quantizeRadius(cameraDistance * s.get("distanceFactor"))
+    : FIXED_RADIUS;
+  const margin = Math.max(CASTER_MARGIN, radius);
+
   // View matrix looking along -lightDir. Its position is irrelevant for an
   // orthographic camera, so we anchor it at the world origin (stable grid).
   const view = mat4.lookAt(lightDir, ORIGIN, WORLD_UP);
@@ -45,8 +57,9 @@ export function computeShadow(
 
   // Light space looks down -Z: the sphere spans [-z - r, -z + r] in depth.
   // Extend `near` toward the light so casters outside the sphere still count.
-  const near = -centerLS[2] - radius - CASTER_MARGIN;
+  const near = -centerLS[2] - radius - margin;
   const far = -centerLS[2] + radius;
+  const depthRange = far - near; // = 2 * radius - margin
 
   const proj = mat4.ortho(
     cx - radius,
@@ -62,12 +75,19 @@ export function computeShadow(
   // Uniform layout (MUST match `struct Shadow` in deffered_lighting.wgsl):
   //   [0..15]  lightViewProj
   //   [16..19] params = (texel world size, normal bias, pcf radius, depth bias)
-  const data = new Float32Array(20);
+  //   [20..23] falgs = (enabled, 0, 0, 0)
+  const data = new Float32Array(24);
   data.set(viewProj, 0);
   data.set(
-    [texel, SHADOW_NORMAL_BIAS, SHADOW_PCF_RADIUS, SHADOW_DEPTH_BIAS],
+    [
+      texel,
+      s.get("normalBias"),
+      s.get("pcfRadius"),
+      s.get("depthBias") / depthRange, // world units -> depth units
+    ],
     16,
   );
+  data.set([s.get("enabled"), 0, 0, 0], 20);
 
   return { viewProj, data };
 }

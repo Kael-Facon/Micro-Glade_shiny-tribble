@@ -5,6 +5,7 @@ import type { InputController, Action, InputMode } from "../inputs/inputs";
 import type Input from "../inputs/inputs";
 import type { PostProcessState } from "../state/postProcessState";
 import type { LightingState } from "../state/lightingState";
+import type { ShadowState } from "../state/shadowState";
 
 import { Scene } from "../scene/scene";
 import { BrickWall } from "../scene/brickWall";
@@ -29,6 +30,7 @@ export class Engine {
   private readonly wall: BrickWall;
 
   private readonly lState: LightingState;
+  private readonly sState: ShadowState;
 
   // Input handling is done in two stages: the InputController emits events,
   // and the Engine polls a snapshot of the current state each frame.
@@ -48,12 +50,14 @@ export class Engine {
     context: GPUCanvasContext,
     format: GPUTextureFormat,
     lState: LightingState,
+    sState: ShadowState,
     ppState: PostProcessState,
     input: InputController,
   ) {
     this.device = device;
     this.context = context;
     this.lState = lState;
+    this.sState = sState;
     this.input = input;
     this.unsubscribers = [
       input.events.on("action", ({ action }) => this.onAction(action)),
@@ -135,6 +139,13 @@ export class Engine {
 
     const view = this.camera.update(dt, input);
     const light = computeLight(this.lState.get("timeOfDay"));
+    // Compute shadow radius based on the camera distance to the target
+    const shadow = computeShadow(
+      light.lightDir,
+      this.camera.target,
+      this.camera.distance,
+      this.sState,
+    );
 
     return {
       dt,
@@ -145,7 +156,7 @@ export class Engine {
         position: this.camera.position,
       },
       light: light,
-      shadow: computeShadow(light.lightDir, this.camera.target),
+      shadow: shadow,
     };
   }
 

@@ -4,6 +4,7 @@ import { Engine } from "../engine/Engine";
 import { createInputHandler } from "../inputs/inputs";
 import type { PostProcessState } from "../state/postProcessState";
 import type { LightingState } from "../state/lightingState";
+import type { ShadowState } from "../state/shadowState";
 
 /**
  * Keeps the canvas pixel size in sync with its container (DPR aware).
@@ -44,6 +45,7 @@ export function useEngine(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   ppState: PostProcessState,
   lState: LightingState,
+  sState: ShadowState,
 ): string | null {
   const [error, setError] = useState<string | null>(null);
 
@@ -63,7 +65,15 @@ export function useEngine(
           device.destroy();
           return;
         }
-        engine = new Engine(device, context, format, lState, ppState, input);
+        engine = new Engine(
+          device,
+          context,
+          format,
+          lState,
+          sState,
+          ppState,
+          input,
+        );
         engine.start();
       })
       .catch((e: unknown) => {
@@ -75,7 +85,7 @@ export function useEngine(
       engine?.dispose();
       input.dispose();
     };
-  }, [canvasRef, ppState, lState]);
+  }, [canvasRef, ppState, lState, sState]);
 
   return error;
 }

@@ -122,7 +122,7 @@ class SceneLightingPass extends RenderPass {
 
     this.shadowBuffer = device.createBuffer({
       label: "Lighting shadow map uniforms",
-      size: 20 * 4,
+      size: 24 * 4,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
 

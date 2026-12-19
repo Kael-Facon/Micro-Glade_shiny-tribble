@@ -51,8 +51,8 @@ Switch between **Building** and **Visiting** mode by pressing the `V` key.
 - [x] Tone Mapping
 - [x] Gamma Correction
 - [x] Day/Night cycle
+- [x] Shadow Mapping
 - [ ] Lights
-- [ ] Shadow Mapping
 - [ ] Light source object
 
 ##### 3D Models / Assets
