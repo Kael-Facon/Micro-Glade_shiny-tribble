@@ -9,12 +9,14 @@ import { ShadowPass } from "./ShadowPass";
 import { SHADOW_MAP_SIZE } from "../../scene/shadow";
 import type { FrameContext } from "../FrameContext";
 import type { Pass } from "./RenderPass";
-import { DepthCopyPass } from "./DepthCopyPass";
 import SceneLightingPass from "./LightingPass";
-import { SceneRayMarcherPass } from "./RaymarchPass";
+// import { SceneRayMarcherPass } from "./RaymarchPass";
+// import { DepthCopyPass } from "./DepthCopyPass";
 import { SceneRasterPass } from "./SceneRasterPass";
 import { PostProcessPass } from "./PPPass";
 import { WallPreviewPass } from "./WallPreviewPass";
+import { Terrain } from "../../scene/terrain";
+import { TerrainRasterPass } from "./TerrainRasterPass";
 
 /** Builds the frame graph and runs it. Passes are executed in array order. */
 export class Renderer {
@@ -24,6 +26,7 @@ export class Renderer {
   private readonly gbuffer: GBuffer;
   private readonly depth: DepthBuffer;
   private readonly shadowMap: ShadowMap;
+  private readonly terrain: Terrain;
 
   constructor(
     device: GPUDevice,
@@ -41,16 +44,20 @@ export class Renderer {
     const gbuffer = new GBuffer(device, width, height);
     const depth = new DepthBuffer(device, width, height);
     const shadowMap = new ShadowMap(device, SHADOW_MAP_SIZE); // Default map size = 2048
+    const terrain = new Terrain();
+
     this.target = target;
     this.gbuffer = gbuffer;
     this.depth = depth;
     this.shadowMap = shadowMap;
+    this.terrain = terrain;
 
     this.passes = [
-      new ShadowPass(device, scene, this.shadowMap),
+      new ShadowPass(device, scene, this.shadowMap, this.terrain),
+      new TerrainRasterPass(device, this.terrain, scene, gbuffer, depth),
       new SceneRasterPass(device, scene, gbuffer, depth),
-      new DepthCopyPass(depth),
-      new SceneRayMarcherPass(device, gbuffer, depth),
+      // new DepthCopyPass(depth),
+      // new SceneRayMarcherPass(device, gbuffer, depth),
       new SceneLightingPass(
         device,
         gbuffer,

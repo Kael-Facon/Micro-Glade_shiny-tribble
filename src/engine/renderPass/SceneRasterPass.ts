@@ -153,11 +153,12 @@ export class SceneRasterPass extends RenderPass {
   encode(encoder: GPUCommandEncoder) {
     const pass = this.begin(encoder, {
       label: "Scene Raster Pass",
-      colorAttachments: this.gbuffer.getColorAttachments(),
+      colorAttachments: this.gbuffer.getColorAttachments("load"),
       depthStencilAttachment: {
-        view: this.depth.viewA,
+        view: this.depth.view,
         depthClearValue: 1.0,
-        depthLoadOp: "clear",
+        // depthLoadOp: "clear",
+        depthLoadOp: "load",
         depthStoreOp: "store",
       },
     });

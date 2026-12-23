@@ -14,17 +14,6 @@ const ORIGIN = vec3.create(0, 0, 0);
 const WORLD_UP = vec3.create(0, 1, 0);
 
 /**
- * Rounds a wanted radius UP to the next step of a geometric series
- * (MIN_RADIUS * sqrt(2)^n). The radius, hence the texel size, only changes
- * at a few distances, so the texel snapping stays stable in between.
- */
-function quantizeRadius(wanted: number): number {
-  const clamped = Math.min(Math.max(wanted, MIN_RADIUS), MAX_RADIUS);
-  const steps = Math.ceil(Math.log2(clamped / MIN_RADIUS) * 2 - 1e-6);
-  return Math.min(MIN_RADIUS * 2 ** (steps / 2), MAX_RADIUS);
-}
-
-/**
  * Orthographic light camera fitted to a sphere around `center`.
  *
  * Anti-shimmer: the light ORIENTATION is fixed (it only depends on lightDir),
@@ -39,7 +28,10 @@ export function computeShadow(
   mapSize = SHADOW_MAP_SIZE,
 ): ShadowFrame {
   const radius = s.get("adaptative")
-    ? quantizeRadius(cameraDistance * s.get("distanceFactor"))
+    ? Math.min(
+        Math.max(cameraDistance * s.get("distanceFactor"), MIN_RADIUS),
+        MAX_RADIUS,
+      )
     : FIXED_RADIUS;
   const margin = Math.max(CASTER_MARGIN, radius);
 

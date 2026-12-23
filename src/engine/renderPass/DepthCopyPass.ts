@@ -1,4 +1,4 @@
-import type DepthBuffer from "../buffers/DepthBuffer";
+import type DepthBuffer from "../buffers/DepthBufferSwap";
 import type { Pass } from "./RenderPass";
 
 /** Copies the raster depth (A) into B so the ray marcher can read A and write B. */

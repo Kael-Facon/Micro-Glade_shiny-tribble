@@ -187,7 +187,7 @@ export class WallPreviewPass extends RenderPass {
         },
       ],
       depthStencilAttachment: {
-        view: this.depth.viewB,
+        view: this.depth.view,
         depthLoadOp: "load",
         depthStoreOp: "store",
       },

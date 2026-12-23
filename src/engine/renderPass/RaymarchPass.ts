@@ -1,6 +1,6 @@
 import rayMarcherShader from "../../shaders/rayMarcher.wgsl";
 import type GBuffer from "../buffers/G-Buffer";
-import type DepthBuffer from "../buffers/DepthBuffer";
+import type DepthBuffer from "../buffers/DepthBufferSwap";
 import type { FrameContext } from "../FrameContext";
 import { MAT4_BYTES, writeBuffer } from "../gpuUtils";
 import RenderPass from "./RenderPass";

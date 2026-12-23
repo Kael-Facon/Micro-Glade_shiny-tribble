@@ -135,7 +135,7 @@ class SceneLightingPass extends RenderPass {
       entries: [
         { binding: 0, resource: this.gbuffer.targets[0].view },
         { binding: 1, resource: this.gbuffer.targets[1].view },
-        { binding: 2, resource: this.depth.viewB },
+        { binding: 2, resource: this.depth.view },
         { binding: 3, resource: { buffer: this.uniformBuffer } },
         { binding: 4, resource: { buffer: this.cameraBuffer } },
         { binding: 5, resource: { buffer: this.lightBuffer } },

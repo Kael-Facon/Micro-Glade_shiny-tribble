@@ -1,13 +1,6 @@
-/**
- * Two depth textures:
- *  - A: written by the raster pass, read by the ray marcher
- *  - B: copy of A, then written by the ray marcher, read by lighting
- */
 class DepthBuffer {
-  depthA!: GPUTexture;
-  depthB!: GPUTexture;
-  viewA!: GPUTextureView;
-  viewB!: GPUTextureView;
+  depth!: GPUTexture;
+  view!: GPUTextureView;
 
   private readonly device: GPUDevice;
 
@@ -16,39 +9,26 @@ class DepthBuffer {
     this.allocate(width, height);
   }
 
-  /** Recreates both textures/views. Anything holding the OLD views must be rebuilt. */
   resize(width: number, height: number) {
-    if (width === this.depthA.width && height === this.depthA.height) return;
+    if (width === this.depth.width && height === this.depth.height) return;
+
     this.destroy();
     this.allocate(width, height);
   }
 
   destroy() {
-    this.depthA.destroy();
-    this.depthB.destroy();
+    this.depth.destroy();
   }
 
   private allocate(width: number, height: number) {
-    this.depthA = this.device.createTexture({
+    this.depth = this.device.createTexture({
       size: [width, height],
       format: "depth24plus",
       usage:
-        GPUTextureUsage.RENDER_ATTACHMENT |
-        GPUTextureUsage.TEXTURE_BINDING |
-        GPUTextureUsage.COPY_SRC,
+        GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
     });
 
-    this.depthB = this.device.createTexture({
-      size: [width, height],
-      format: "depth24plus",
-      usage:
-        GPUTextureUsage.RENDER_ATTACHMENT |
-        GPUTextureUsage.TEXTURE_BINDING |
-        GPUTextureUsage.COPY_DST,
-    });
-
-    this.viewA = this.depthA.createView();
-    this.viewB = this.depthB.createView();
+    this.view = this.depth.createView();
   }
 }
 
